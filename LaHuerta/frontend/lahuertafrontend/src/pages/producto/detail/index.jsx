@@ -10,6 +10,9 @@ import BackButton from '../../../components/BackButton';
 import PageHeader from '../../../components/PageHeader';
 import DeleteButton from '../../../components/DeleteButton';
 import EditButton from '../../../components/EditButton';
+import { useToast } from '../../../context/ToastContext';
+import { extractErrorMessage } from '../../../utils/errors';
+import DeleteProductMessage from '../shared/DeleteProductMessage';
 
 const labelCls = 'block text-[0.6875rem] font-bold text-on-surface-muted uppercase tracking-wider mb-1.5';
 
@@ -40,10 +43,19 @@ const ProductDetail = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const { showToast } = useToast();
 
+  // Si el backend no deja eliminarlo (está en una lista de precios, una factura o una compra), el motivo va en un toast.
   const handleDelete = async () => {
-    await axios.delete(`${productUrl}${id}/`);
-    navigate('/product');
+    try {
+      await axios.delete(`${productUrl}${id}/`);
+      showToast('El producto se eliminó correctamente.');
+      navigate('/product');
+    } catch (err) {
+      console.error('Error eliminando producto:', err);
+      setConfirmOpen(false);
+      showToast(extractErrorMessage(err, 'No se pudo eliminar el producto.'), { variant: 'error' });
+    }
   };
 
   useEffect(() => {
@@ -128,7 +140,8 @@ const ProductDetail = () => {
       <AlertDialog
         open={confirmOpen}
         title="Eliminar producto"
-        message={`¿Estás seguro que querés eliminar "${product?.descripcion}"? Esta acción no se puede deshacer.`}
+        message={<DeleteProductMessage name={product?.descripcion} />}
+        confirmLabel="Eliminar producto"
         onConfirm={handleDelete}
         onCancel={() => setConfirmOpen(false)}
       />

@@ -2,6 +2,7 @@ import { productUrl } from '../../../constants/urls';
 import { columns } from '../../../constants/grid/producto';
 import GenericList from '../../../components/List';
 import { useNavigate } from 'react-router-dom';
+import DeleteProductMessage from '../shared/DeleteProductMessage';
 
 const mapProductData = (data) => {
   const list = Array.isArray(data) ? data : Array.isArray(data?.results) ? data.results : [];
@@ -19,6 +20,11 @@ const mapProductData = (data) => {
 
 const data = {
   title: 'Productos',
+  deleteDialogTitle: 'Eliminar producto',
+  deleteMessage: (row) => <DeleteProductMessage name={row.product} />,
+  deleteConfirmLabel: 'Eliminar producto',
+  deleteSuccessMessage: (count) =>
+    count === 1 ? 'El producto se eliminó correctamente.' : `Se eliminaron ${count} productos correctamente.`,
   fetchUrl: {
     baseUrl: productUrl,
     createUrl: '/product/create',
@@ -45,6 +51,8 @@ const data = {
     },
   ],
   newLabelText: 'Nuevo producto',
+  // Detalle, Editar y Eliminar en una sola columna "Acción" (como Proveedores), para dejarle más lugar a los datos.
+  groupActions: true,
 };
 
 const ProductsList = () => {
