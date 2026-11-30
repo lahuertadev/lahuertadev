@@ -1,10 +1,10 @@
-from django.urls import path
-from .views import (
-    CreateTypeExpenseAPIView,
-    GetTypeExpensesAPIView
-)
+from django.urls import path, include
+from rest_framework.routers import DefaultRouter
+from .views import ExpenseTypeViewSet
+
+router = DefaultRouter()
+router.register(r'type_expense', ExpenseTypeViewSet, basename='type_expense')
 
 urlpatterns = [
-    path('type_expense/create/', CreateTypeExpenseAPIView.as_view(), name='create-type-expense'),
-    path('type_expense/', GetTypeExpensesAPIView.as_view(), name='get-type-expense'),
+    path('', include(router.urls)),
 ]

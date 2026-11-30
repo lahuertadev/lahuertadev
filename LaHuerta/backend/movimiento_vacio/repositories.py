@@ -67,3 +67,9 @@ class EmptyMovementRepository(IEmptyMovementRepository):
     def replace_containers(self, movement, containers):
         MovimientoVacioContenedor.objects.filter(movimiento_vacio=movement).delete()
         self.create_containers(movement, containers)
+
+    def verify_movements_with_container_type_id(self, container_type_id):
+        '''
+        Indica si algún movimiento de vacíos tiene el tipo de contenedor.
+        '''
+        return MovimientoVacioContenedor.objects.filter(tipo_contenedor_id=container_type_id).exists()

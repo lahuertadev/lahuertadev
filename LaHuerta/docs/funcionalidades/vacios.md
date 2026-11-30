@@ -35,7 +35,7 @@ No incluye: control de stock de vacíos por proveedor (cuántos quedan pendiente
 - El movimiento debe tener al menos un renglón.
 - La cantidad debe ser un número entero mayor a 0. El precio unitario no puede ser negativo.
 - Un mismo tipo de vacío no puede repetirse dentro de un movimiento (al elegirlo en un renglón desaparece del selector de los demás).
-- Solo se ofrecen los tipos de contenedor que requieren vacío (`requiere_vacio`): cajón, jaula, bandeja, etc.
+- Solo se ofrecen los tipos de contenedor que llevan vacío (`requiere_vacio`): cajón, jaula, bandeja, etc. Se configura en **Catálogos › Tipos de contenedor** (ver `tipos-contenedor.md`).
 
 ## Impacto en la cuenta corriente
 | Operación | Efecto |

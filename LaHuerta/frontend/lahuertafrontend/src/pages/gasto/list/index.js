@@ -4,6 +4,7 @@ import { formatCurrency } from '../../../utils/currency';
 import { formatDate } from '../../../utils/date';
 import GenericList from '../../../components/List';
 import { useNavigate } from 'react-router-dom';
+import DeleteExpenseMessage from '../shared/DeleteExpenseMessage';
 
 const mapExpenseData = (data) => {
   return data.map(expense => ({
@@ -17,6 +18,11 @@ const mapExpenseData = (data) => {
 
 const data = {
   title: 'Gastos',
+  deleteDialogTitle: 'Eliminar gasto',
+  deleteMessage: (row) => <DeleteExpenseMessage expenseType={row.expenseTypeDescription} date={row.date} amount={row.amount} />,
+  deleteConfirmLabel: 'Eliminar gasto',
+  deleteSuccessMessage: (count) =>
+    count === 1 ? 'El gasto se eliminó correctamente.' : `Se eliminaron ${count} gastos correctamente.`,
   fetchUrl: {
     baseUrl : expenseUrl,
     createUrl : '/expense/create',
@@ -31,6 +37,8 @@ const data = {
     { label: 'Tipo de gasto', name: 'expense_type', type:'text'}
   ],
   newLabelText: 'Nuevo gasto',
+  // Detalle, Editar y Eliminar en una sola columna "Acción" (como Productos), para dejarle más lugar a los datos.
+  groupActions: true,
 };
 
 const ExpensesList = () => {

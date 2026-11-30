@@ -34,7 +34,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useThemeMode } from '../../context/ThemeModeContext';
 import { ROLE_CONFIG } from '../../constants/roles';
 // Logo sobre un círculo blanco para que se vea igual en tema claro y oscuro.
-import logoLaHuerta from '../../assets/logo-lahuerta-fondo-blanco.png';
+import logoLaHuerta from '../../assets/isotipo-lahuerta.png';
 
 const drawerWidth = 240;
 
@@ -245,6 +245,7 @@ export default function MiniDrawer({title, menuOptions, open, onOpenChange}) {
     const isGroup = Array.isArray(item.children) && item.children.length > 0;
     const isGroupOpen = Boolean(openGroups[item.text]);
     const groupHasActiveChild = isGroup && item.children.some(c => isPathActive(c.path, location.pathname));
+    const groupHasSections = isGroup && item.children.some(c => c.section);
     const itemActive = !isGroup && isPathActive(item.path, location.pathname);
 
     const itemSx = (active) => ({
@@ -300,6 +301,16 @@ export default function MiniDrawer({title, menuOptions, open, onOpenChange}) {
           <Collapse in={isGroupOpen && open} timeout="auto" unmountOnExit>
             <List component="div" disablePadding sx={{ ml: 1, pl: 1, borderLeft: '1px solid rgba(74,123,196,0.15)' }}>
               {item.children.map((child) => {
+                // Título de sección dentro del grupo (ej. "Productos" en Catálogos): solo texto, no navega.
+                if (child.section) {
+                  return (
+                    <ListItem key={`section-${child.section}`} disablePadding sx={{ display: 'block', pl: 3, pr: 2, pt: 1.5, pb: 0.5 }}>
+                      <span className="block text-[0.6875rem] font-bold uppercase tracking-wider text-on-surface">
+                        {child.section}
+                      </span>
+                    </ListItem>
+                  );
+                }
                 const childActive = isPathActive(child.path, location.pathname);
                 return (
                   <ListItem key={child.text} disablePadding sx={{ display: 'block' }}>
@@ -307,7 +318,8 @@ export default function MiniDrawer({title, menuOptions, open, onOpenChange}) {
                       onClick={() => handleNavigate(child.path)}
                       sx={{
                         minHeight: 40,
-                        pl: 3,
+                        // Con secciones, los ítems van un nivel más adentro que su título.
+                        pl: groupHasSections ? 5 : 3,
                         pr: 2,
                         mx: 1,
                         borderRadius: '8px',
@@ -433,15 +445,8 @@ export default function MiniDrawer({title, menuOptions, open, onOpenChange}) {
               <img
                 src={logoLaHuerta}
                 alt=""
-                // Borde y sombra suaves: en tema claro marcan el círculo blanco contra el fondo blanco.
-                style={{
-                  height: 40,
-                  width: 40,
-                  objectFit: 'contain',
-                  borderRadius: '50%',
-                  border: '1px solid var(--color-border-subtle)',
-                  boxShadow: '0 1px 3px rgba(0, 0, 0, 0.12)',
-                }}
+                // El isotipo ya trae su anillo verde, que lo marca en los dos temas.
+                style={{ height: 40, width: 40, objectFit: 'contain' }}
               />
               <Typography variant="h6" noWrap component="span" sx={{ fontWeight: 700 }}>
                 {title}

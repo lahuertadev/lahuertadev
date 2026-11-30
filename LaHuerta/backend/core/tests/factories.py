@@ -27,6 +27,7 @@ from compra.models import Compra
 from contacto.models import Contacto
 from estado_cheque.models import EstadoCheque
 from factura.models import Factura
+from gasto.models import Gasto
 from lista_precios.models import ListaPrecios
 from lista_precios_producto.models import ListaPreciosProducto
 from localidad.models import Localidad
@@ -43,6 +44,7 @@ from provincia.models import Provincia
 from tipo_condicion_iva.models import TipoCondicionIva
 from tipo_contenedor.models import TipoContenedor
 from tipo_factura.models import TipoFactura
+from tipo_gasto.models import TipoGasto
 from tipo_pago.models import TipoPago
 from tipo_unidad.models import TipoUnidad
 from tipo_venta.models import TipoVenta
@@ -137,6 +139,20 @@ def make_container_type(**overrides):
     data = {'descripcion': f'Cont {_next()}'}
     data.update(overrides)
     return TipoContenedor.objects.create(**data)
+
+
+def make_expense_type(**overrides):
+    data = {'descripcion': f'Gasto {_next()}'}
+    data.update(overrides)
+    return TipoGasto.objects.create(**data)
+
+
+def make_expense(**overrides):
+    data = {'fecha': DEFAULT_DATE, 'importe': Decimal('1000.00')}
+    data.update(overrides)
+    if 'tipo_gasto' not in data:
+        data['tipo_gasto'] = make_expense_type()
+    return Gasto.objects.create(**data)
 
 
 def make_unit_type(**overrides):

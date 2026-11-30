@@ -30,3 +30,7 @@ class IEmptyMovementRepository(ABC):
     @abstractmethod
     def replace_containers(self, movement, containers):
         pass
+
+    @abstractmethod
+    def verify_movements_with_container_type_id(self, container_type_id):
+        pass

@@ -50,6 +50,7 @@ from provincia.models import Provincia
 from tipo_condicion_iva.models import TipoCondicionIva
 from tipo_contenedor.models import TipoContenedor
 from tipo_factura.models import TipoFactura
+from tipo_gasto.models import TipoGasto
 from tipo_pago.models import TipoPago
 from tipo_unidad.models import TipoUnidad
 from tipo_venta.models import TipoVenta
@@ -136,6 +137,11 @@ def mock_container_type(**overrides):
     n = _next()
     data = {'id': n, 'descripcion': f'Cont {n}', 'abreviacion': 'c', 'requiere_vacio': True, 'is_system': False}
     return _build(TipoContenedor, data, overrides)
+
+
+def mock_expense_type(**overrides):
+    n = _next()
+    return _build(TipoGasto, {'id': n, 'descripcion': f'Gasto {n}', 'is_system': False}, overrides)
 
 
 def mock_unit_type(**overrides):
@@ -278,15 +284,28 @@ def mock_bill(**overrides):
 
 
 def mock_client_payment(**overrides):
+    '''
+    Pago de cliente. Con cheques=[<mock>, ...], esos son sus cheques (payment.cheque_set.all()) y
+    cada uno queda con pago_cliente=payment.
+    '''
+    checks = overrides.pop('cheques', [])
     data = {
         'id': _next(),
         'fecha_pago': DEFAULT_DATE,
         'importe': Decimal('1000.00'),
         'observaciones': None,
+        'estado_pago': 'VIGENTE',
+        'fecha_anulacion': None,
+        'motivo_anulacion': None,
         'cliente': _related(overrides, 'cliente', mock_client),
         'tipo_pago': _related(overrides, 'tipo_pago', mock_payment_type),
     }
-    return _build(PagoCliente, data, overrides)
+    payment = _build(PagoCliente, data, overrides)
+    for check in checks:
+        check.pago_cliente = payment
+        check.pago_cliente_id = payment.id
+    payment.cheque_set.all.return_value = checks
+    return payment
 
 
 # --- Compras y pagos a proveedores ---
