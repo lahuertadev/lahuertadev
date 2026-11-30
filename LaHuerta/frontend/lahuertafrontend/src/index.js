@@ -39,6 +39,7 @@ import ProveedorForm from "./pages/proveedor/form/ProveedorForm";
 import MarketList from "./pages/mercado/list";
 import BankList from "./pages/banco";
 import UnitTypeList from "./pages/tipo_unidad/list";
+import ContainerTypeList from "./pages/tipo_contenedor/list";
 import CheckList from "./pages/cheque/list";
 import CheckForm from "./pages/cheque/form/CheckForm";
 import CheckDetail from "./pages/cheque/detail/CheckDetail";
@@ -253,6 +254,10 @@ const router = createBrowserRouter([
       {
         path: 'unit-type',
         element: <UnitTypeList />,
+      },
+      {
+        path: 'container-type',
+        element: <ContainerTypeList />,
       },
       {
         path: 'market/create',

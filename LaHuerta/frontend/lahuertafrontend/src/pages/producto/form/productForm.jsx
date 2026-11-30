@@ -14,6 +14,9 @@ import {
 } from '../../../constants/urls';
 import Inventory2Icon from '@mui/icons-material/Inventory2Outlined';
 import StraightenIcon from '@mui/icons-material/StraightenOutlined';
+import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined';
+import PageHeader from '../../../components/PageHeader';
+import FormActions from '../../../components/FormActions';
 
 // ── Estilos reutilizables ─────────────────────────────────────────────────────
 const inputCls = (hasError) =>
@@ -213,7 +216,7 @@ const ProductForm = () => {
       enableReinitialize
       onSubmit={handleSubmit}
     >
-      {({ values, errors, touched, handleChange, setFieldValue }) => {
+      {({ values, errors, touched, handleChange, setFieldValue, isSubmitting }) => {
         const measurementType = values.unitType?.measurementType;
         const isWeightBased = measurementType === 'PESO';
         const requiresUnitsPerBundle = measurementType === 'CANTIDAD';
@@ -221,14 +224,14 @@ const ProductForm = () => {
         return (
           <Form className="w-full max-w-5xl mx-auto space-y-8 pb-12">
 
-            {/* Breadcrumbs */}
-            <nav className="flex items-center flex-wrap gap-2 text-sm font-medium text-on-surface-muted">
-              <span className="whitespace-nowrap hover:text-accent cursor-pointer transition-colors" onClick={() => navigate('/')}>Inicio</span>
-              <span className="text-xs">›</span>
-              <span className="whitespace-nowrap hover:text-accent cursor-pointer transition-colors" onClick={() => navigate('/product')}>Productos</span>
-              <span className="text-xs">›</span>
-              <span className="text-on-surface font-semibold">{id ? 'Editar Producto' : 'Nuevo Producto'}</span>
-            </nav>
+            <PageHeader
+              breadcrumbs={[
+                { label: 'Inicio', path: '/' },
+                { label: 'Productos', path: '/product' },
+                { label: id ? 'Editar' : 'Nuevo' },
+              ]}
+              onBack={() => navigate('/product')}
+            />
 
             {/* 1. Información General */}
             <SectionCard icon={<Inventory2Icon sx={{ fontSize: 20 }} />} title="Información General" cols={2}>
@@ -329,22 +332,13 @@ const ProductForm = () => {
               )}
             </SectionCard>
 
-            {/* Action Bar */}
-            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3 pt-6 border-t border-border-subtle">
-              <button
-                type="button"
-                onClick={() => navigate('/product')}
-                className="px-6 py-2.5 text-sm font-semibold text-on-surface-muted border border-border-subtle rounded-lg hover:border-red-400 hover:text-red-500 hover:bg-red-50 hover:font-bold transition-colors"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                className="px-8 py-2.5 bg-blue-lahuerta text-white font-bold text-sm rounded-lg shadow-sm hover:bg-blue-lahuerta/90 active:scale-[0.98] transition-all"
-              >
-                {id ? 'Guardar cambios' : 'Registrar Producto'}
-              </button>
-            </div>
+            <FormActions
+              onCancel={() => navigate('/product')}
+              onBack={() => navigate('/product')}
+              confirmType="submit"
+              confirmLabel={<><SaveOutlinedIcon sx={{ fontSize: 18 }} /> {id ? 'Guardar cambios' : 'Registrar producto'}</>}
+              confirmDisabled={isSubmitting}
+            />
 
           </Form>
         );
