@@ -32,12 +32,33 @@ beforeAll(() => {
 beforeEach(() => axios.get.mockResolvedValue({ data: MARKETS }));
 afterEach(() => jest.clearAllMocks());
 
-test('muestra cada registro como tarjeta, ordenados, con la cantidad en el título', async () => {
+test('muestra cada registro como tarjeta, con la cantidad en el título', async () => {
   await renderCatalog();
 
   expect(screen.getByRole('heading', { name: /Mercados/ })).toHaveTextContent('3');
+  expect(screen.getAllByRole('article')).toHaveLength(3);
+});
+
+test('separa los del sistema de los agregados, cada grupo en orden alfabético', async () => {
+  await renderCatalog();
+
+  expect(screen.getByRole('heading', { name: /Del sistema/ })).toHaveTextContent('1');
+  expect(screen.getByRole('heading', { name: /Agregados/ })).toHaveTextContent('2');
+  const names = screen.getAllByRole('article').map((tile) => tile.textContent);
+  expect(names[0]).toContain('Central');
+  expect(names[1]).toContain('3 de Febrero');
+  expect(names[2]).toContain('Avellaneda');
+});
+
+test('sin registros del sistema no muestra los títulos de grupo y ordena alfabéticamente', async () => {
+  axios.get.mockResolvedValue({ data: MARKETS.map((market) => ({ ...market, is_system: false })) });
+  await renderCatalog();
+
+  expect(screen.queryByRole('heading', { name: /Del sistema/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: /Agregados/ })).not.toBeInTheDocument();
   const names = screen.getAllByRole('article').map((tile) => tile.textContent);
   expect(names[0]).toContain('3 de Febrero');
+  expect(names[1]).toContain('Avellaneda');
   expect(names[2]).toContain('Central');
 });
 
@@ -172,7 +193,7 @@ const renderUnitTypes = async () => {
 test('la tarjeta muestra la abreviatura y la medición, y el registro del sistema tiene el candado', async () => {
   await renderUnitTypes();
 
-  const [box, kilo] = screen.getAllByRole('article');
+  const [kilo, box] = screen.getAllByRole('article');
   expect(box).toHaveTextContent('Abreviatura: caj');
   expect(box).toHaveTextContent('Cantidad');
   expect(kilo).toHaveTextContent('Peso');
