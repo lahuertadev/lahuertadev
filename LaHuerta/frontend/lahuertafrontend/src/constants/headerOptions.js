@@ -18,6 +18,7 @@ import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettin
 import SchoolOutlinedIcon from '@mui/icons-material/SchoolOutlined';
 import StraightenOutlinedIcon from '@mui/icons-material/StraightenOutlined';
 import ViewInArOutlinedIcon from '@mui/icons-material/ViewInArOutlined';
+import ReceiptOutlinedIcon from '@mui/icons-material/ReceiptOutlined';
 
 const iconSx = { fontSize: 20 };
 
@@ -68,6 +69,8 @@ export const headerOptions = [
       { text: 'Condiciones de IVA', icon: <DescriptionOutlinedIcon sx={iconSx} />, path: '/condition-iva-type' },
       { text: 'Bancos', icon: <AccountBalanceOutlinedIcon sx={iconSx} />, path: '/bank' },
       { text: 'Mercados', icon: <StorefrontOutlinedIcon sx={iconSx} />, path: '/market' },
+      { section: 'Finanzas' },
+      { text: 'Tipos de gasto', icon: <ReceiptOutlinedIcon sx={iconSx} />, path: '/expense-type' },
     ],
   },
   {

@@ -200,8 +200,20 @@ const EditTile = ({ fields, initialValues, label, onSave, onCancel, saving }) =>
  *                   un switch son las de value true y false; defaultValue, su valor en el alta (false si no se indica).
  *   deleteEffects — qué pasa al eliminar un registro (lista de textos, recuadro rojo del diálogo)
  *   deleteNote    — opcional: cuándo no se puede eliminar (ej. si tiene productos)
+ *   groupSystem   — opcional: separa los registros del sistema de los agregados, cada grupo con su título
  */
-const Catalog = ({ url, title, itemLabel, newLabel, subtitle, breadcrumbKey, fields, deleteEffects = [], deleteNote }) => {
+const byName = (a, b) => a.name.localeCompare(b.name, 'es');
+
+// Título de un grupo de tarjetas (Del sistema / Agregados), a todo el ancho de la grilla.
+const GroupTitle = ({ label, count, separated }) => (
+  <h3 className={`col-span-full flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-on-surface-muted ${separated ? 'mt-3 border-t border-border-subtle pt-5' : ''}`}>
+    {label}
+    <span className="rounded-full border border-border-subtle bg-surface-low px-2 py-0.5 text-[11px] normal-case tracking-normal">{count}</span>
+  </h3>
+);
+
+// groupSystem: separa los registros del sistema de los agregados, cada grupo con su título y en orden alfabético.
+const Catalog = ({ url, title, itemLabel, newLabel, subtitle, breadcrumbKey, fields, deleteEffects = [], deleteNote, groupSystem = false }) => {
   const navigate = useNavigate();
   const { showToast } = useToast();
   const [rows, setRows] = useState([]);
@@ -241,8 +253,11 @@ const Catalog = ({ url, title, itemLabel, newLabel, subtitle, breadcrumbKey, fie
     const term = normalizeText(query).trim();
     return rows
       .filter((row) => !term || searchableFields.some((field) => normalizeText(row.values[field.name]).includes(term)))
-      .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+      .sort(byName);
   }, [rows, query]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const systemRows = visibleRows.filter((row) => row.isSystem);
+  const addedRows = visibleRows.filter((row) => !row.isSystem);
 
   // Si el backend rechaza (ej. un duplicado), el error va en un toast y la tarjeta queda abierta para corregir.
   const save = async (values, id = null) => {
@@ -279,6 +294,43 @@ const Catalog = ({ url, title, itemLabel, newLabel, subtitle, breadcrumbKey, fie
       showToast(extractErrorMessage(err, `No se pudo eliminar "${item.name}".`), { variant: 'error' });
     }
   };
+
+  const renderTile = (row) => (editingId === row.id ? (
+    <EditTile
+      key={row.id}
+      fields={fields}
+      initialValues={row.values}
+      label={`Editar ${itemLabel}`}
+      saving={saving}
+      onSave={(values) => save(values, row.id)}
+      onCancel={() => setEditingId(null)}
+    />
+  ) : (
+    <article key={row.id} className={`${tileCls} gap-2 border-border-subtle bg-surface-low/60 transition-colors hover:border-accent/40`}>
+      {/* El candado o editar / eliminar van a la derecha del nombre: sin una fila aparte, la tarjeta es más baja. */}
+      <div className="flex min-w-0 items-center gap-3">
+        <Initial text={row.name} />
+        <Tooltip title={row.name} placement="top" arrow disableHoverListener={row.name.length < 24}>
+          <span className="min-w-0 flex-1 truncate text-sm font-semibold text-on-surface">{row.name}</span>
+        </Tooltip>
+        <div className="flex shrink-0 items-center">
+          {row.isSystem ? (
+            <LockedIcon title={SYSTEM_RECORD_REASON} />
+          ) : (
+            <>
+              <IconButton size="small" onClick={() => startEdit(row.id)} aria-label={`Editar ${row.name}`} sx={{ color: 'var(--color-on-surface-muted)', '&:hover': { color: 'var(--color-accent)' } }}>
+                <EditIcon fontSize="small" />
+              </IconButton>
+              <IconButton size="small" onClick={() => setItemToDelete(row)} aria-label={`Eliminar ${row.name}`} sx={{ color: 'var(--color-on-surface-muted)', '&:hover': { color: '#ef4444' } }}>
+                <DeleteIcon fontSize="small" />
+              </IconButton>
+            </>
+          )}
+        </div>
+      </div>
+      <TileDetails fields={detailFields} values={row.values} />
+    </article>
+  ));
 
   const startEdit = (id) => { setAdding(false); setEditingId(id); };
   const startAdd = () => { setEditingId(null); setAdding(true); };
@@ -333,42 +385,14 @@ const Catalog = ({ url, title, itemLabel, newLabel, subtitle, breadcrumbKey, fie
         ) : (
           // items-start: la tarjeta en edición crece sola, sin estirar las de su fila.
           <div className="grid grid-cols-1 items-start gap-3 px-5 pb-6 sm:grid-cols-2 sm:px-6 lg:grid-cols-4">
-            {visibleRows.map((row) => (editingId === row.id ? (
-              <EditTile
-                key={row.id}
-                fields={fields}
-                initialValues={row.values}
-                label={`Editar ${itemLabel}`}
-                saving={saving}
-                onSave={(values) => save(values, row.id)}
-                onCancel={() => setEditingId(null)}
-              />
-            ) : (
-              <article key={row.id} className={`${tileCls} gap-2 border-border-subtle bg-surface-low/60 transition-colors hover:border-accent/40`}>
-                {/* El candado o editar / eliminar van a la derecha del nombre: sin una fila aparte, la tarjeta es más baja. */}
-                <div className="flex min-w-0 items-center gap-3">
-                  <Initial text={row.name} />
-                  <Tooltip title={row.name} placement="top" arrow disableHoverListener={row.name.length < 24}>
-                    <span className="min-w-0 flex-1 truncate text-sm font-semibold text-on-surface">{row.name}</span>
-                  </Tooltip>
-                  <div className="flex shrink-0 items-center">
-                    {row.isSystem ? (
-                      <LockedIcon title={SYSTEM_RECORD_REASON} />
-                    ) : (
-                      <>
-                        <IconButton size="small" onClick={() => startEdit(row.id)} aria-label={`Editar ${row.name}`} sx={{ color: 'var(--color-on-surface-muted)', '&:hover': { color: 'var(--color-accent)' } }}>
-                          <EditIcon fontSize="small" />
-                        </IconButton>
-                        <IconButton size="small" onClick={() => setItemToDelete(row)} aria-label={`Eliminar ${row.name}`} sx={{ color: 'var(--color-on-surface-muted)', '&:hover': { color: '#ef4444' } }}>
-                          <DeleteIcon fontSize="small" />
-                        </IconButton>
-                      </>
-                    )}
-                  </div>
-                </div>
-                <TileDetails fields={detailFields} values={row.values} />
-              </article>
-            )))}
+            {groupSystem ? (
+              <>
+                {systemRows.length > 0 && <GroupTitle label="Del sistema" count={systemRows.length} />}
+                {systemRows.map(renderTile)}
+                <GroupTitle label="Agregados" count={addedRows.length} separated={systemRows.length > 0} />
+                {addedRows.map(renderTile)}
+              </>
+            ) : visibleRows.map(renderTile)}
 
             {query && visibleRows.length === 0 && (
               <p className="col-span-full py-6 text-center text-sm text-on-surface-muted">No hay {title.toLowerCase()} que coincidan con "{query}".</p>
