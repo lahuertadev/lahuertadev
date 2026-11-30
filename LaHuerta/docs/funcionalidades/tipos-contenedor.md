@@ -8,7 +8,7 @@ Administrar los envases en que vienen los productos (Cajón, Jaula, Bolsa…), c
 - No incluye: la carga de productos, que elige el tipo de contenedor en su formulario, ni los movimientos de vacíos (ver `vacios.md`).
 
 ## Flujo de uso
-1. Entrar a **Catálogos › Tipos de contenedor**. Cada tipo es una tarjeta con su descripción, su abreviatura y, abajo, la etiqueta azul "Lleva vacío" o la gris "Sin vacío".
+1. Entrar a **Catálogos › Tipos de contenedor**. Cada tipo es una tarjeta con su descripción, su abreviatura y, abajo, la etiqueta azul "Lleva vacío" o la gris "Sin vacío". Se muestran en dos grupos, cada uno en orden alfabético: arriba **Del sistema** y abajo, separados por una línea, **Agregados** (los que cargó el negocio).
 2. Para agregar uno, tocar **Nuevo tipo de contenedor**, completar descripción y abreviatura, indicar si lleva vacío (arranca en Sí) y guardar (✓ o Enter).
 3. Para editarlo, tocar el lápiz de la tarjeta, cambiar los datos y guardar. Escape o ✕ cancela.
 4. Para eliminarlo, tocar el tacho y confirmar.

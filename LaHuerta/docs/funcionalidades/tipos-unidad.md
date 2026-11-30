@@ -8,7 +8,7 @@ Administrar las unidades en que se venden los productos (Unidad, Kilogramo, Caj�
 - No incluye: la carga de productos, que elige el tipo de unidad en su formulario.
 
 ## Flujo de uso
-1. Entrar a **Catálogos › Tipos de unidad**. Cada tipo es una tarjeta con su descripción, abreviatura y medición.
+1. Entrar a **Catálogos › Tipos de unidad**. Cada tipo es una tarjeta con su descripción, abreviatura y medición. Se muestran en dos grupos, cada uno en orden alfabético: arriba **Del sistema** y abajo, separados por una línea, **Agregados** (los que cargó el negocio).
 2. Para agregar uno, tocar **Nuevo tipo de unidad**, completar descripción, abreviatura y medición, y guardar (✓ o Enter).
 3. Para editarlo, tocar el lápiz de la tarjeta, cambiar los datos y guardar. Escape o ✕ cancela.
 4. Para eliminarlo, tocar el tacho y confirmar.
