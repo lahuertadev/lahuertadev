@@ -17,6 +17,7 @@ import BarChartOutlinedIcon from '@mui/icons-material/BarChartOutlined';
 import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettingsOutlined';
 import SchoolOutlinedIcon from '@mui/icons-material/SchoolOutlined';
 import StraightenOutlinedIcon from '@mui/icons-material/StraightenOutlined';
+import ViewInArOutlinedIcon from '@mui/icons-material/ViewInArOutlined';
 
 const iconSx = { fontSize: 20 };
 
@@ -57,12 +58,16 @@ export const headerOptions = [
     text: 'Catálogos',
     icon: <MenuBookOutlinedIcon sx={iconSx} />,
     children: [
+      // `section` es un título dentro del grupo: agrupa los ítems que le siguen, no navega.
+      { section: 'Productos' },
       { text: 'Productos', icon: <DescriptionOutlinedIcon sx={iconSx} />, path: '/product' },
-      { text: 'Mercados', icon: <StorefrontOutlinedIcon sx={iconSx} />, path: '/market' },
-      { text: 'Bancos', icon: <AccountBalanceOutlinedIcon sx={iconSx} />, path: '/bank' },
       { text: 'Categorías', icon: <LocalOfferOutlinedIcon sx={iconSx} />, path: '/category' },
-      { text: 'Condiciones de IVA', icon: <DescriptionOutlinedIcon sx={iconSx} />, path: '/condition-iva-type' },
       { text: 'Tipos de unidad', icon: <StraightenOutlinedIcon sx={iconSx} />, path: '/unit-type' },
+      { text: 'Tipos de contenedor', icon: <ViewInArOutlinedIcon sx={iconSx} />, path: '/container-type' },
+      { section: 'Clientes y proveedores' },
+      { text: 'Condiciones de IVA', icon: <DescriptionOutlinedIcon sx={iconSx} />, path: '/condition-iva-type' },
+      { text: 'Bancos', icon: <AccountBalanceOutlinedIcon sx={iconSx} />, path: '/bank' },
+      { text: 'Mercados', icon: <StorefrontOutlinedIcon sx={iconSx} />, path: '/market' },
     ],
   },
   {

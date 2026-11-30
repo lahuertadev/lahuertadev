@@ -30,6 +30,7 @@ export const breadcrumbsMap = {
   '/category':         [HOME, CATALOGOS, { label: 'Categorías' }],
   '/bank':             [HOME, CATALOGOS, { label: 'Bancos' }],
   '/unit-type':        [HOME, CATALOGOS, { label: 'Tipos de unidad' }],
+  '/container-type':   [HOME, CATALOGOS, { label: 'Tipos de contenedor' }],
   '/check':            [HOME, { label: 'Cheques' }],
   '/own-check':        [HOME, PROVEEDORES, { label: 'Cheques emitidos' }],
   '/user':             [HOME, { label: 'Usuarios' }],

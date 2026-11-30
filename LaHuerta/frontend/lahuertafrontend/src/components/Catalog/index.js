@@ -13,6 +13,7 @@ import AlertDialog from '../DialogAlert';
 import DeleteMessage from '../DeleteMessage';
 import LockedIcon from '../LockedIcon';
 import Badge from '../Badge';
+import Switch from '../Switch';
 import { useToast } from '../../context/ToastContext';
 import { breadcrumbsMap } from '../../constants/breadcrumbs';
 import { extractErrorMessage } from '../../utils/errors';
@@ -37,12 +38,24 @@ const fieldCls = (hasError) =>
     hasError ? 'border-red-400 ring-1 ring-red-400' : 'border-border-subtle focus:border-blue-lahuerta/40 focus:ring-blue-lahuerta/10'
   }`;
 
-const tileCls = 'flex min-h-[7.5rem] flex-col gap-3 rounded-xl border p-4';
+const tileCls = 'flex flex-col rounded-xl border p-4';
 
-const emptyValues = (fields) =>
-  Object.fromEntries(fields.map((field) => [field.name, field.type === 'select' ? field.options[0].value : '']));
+const emptyValue = (field) => {
+  if (field.type === 'select') return field.options[0].value;
+  if (field.type === 'switch') return field.defaultValue ?? false;
+  return '';
+};
 
-const optionOf = (field, value) => field.options.find((option) => option.value === value);
+const emptyValues = (fields) => Object.fromEntries(fields.map((field) => [field.name, emptyValue(field)]));
+
+// Los select y los Sí/No se eligen, no se escriben: no son obligatorios ni se buscan.
+const isChoice = (field) => field.type === 'select' || field.type === 'switch';
+
+// La opción del valor: en un Sí/No, la de true o la de false.
+const optionOf = (field, value) => {
+  const current = field.type === 'switch' ? Boolean(value) : value;
+  return field.options.find((option) => option.value === current);
+};
 
 // Inicial del registro, en un cuadrado con el color de acento (como las tarjetas del Inicio).
 const Initial = ({ text }) => (
@@ -51,23 +64,31 @@ const Initial = ({ text }) => (
   </span>
 );
 
-// Datos de la tarjeta debajo del título: los textos en gris y los select como etiqueta de su color.
+// Datos de la tarjeta debajo del título: los textos en gris en una línea y, abajo, los select y Sí/No
+// como etiqueta (Badge) de la opción elegida, con su color e ícono.
 const TileDetails = ({ fields, values }) => {
-  const details = fields.filter((field) => values[field.name]);
-  if (details.length === 0) return null;
+  const texts = fields.filter((field) => !isChoice(field) && values[field.name]);
+  const choices = fields.filter(isChoice);
+  if (texts.length === 0 && choices.length === 0) return null;
   return (
-    <div className="flex flex-wrap items-center gap-2 pl-12">
-      {details.map((field) => {
-        if (field.type === 'select') {
-          const option = optionOf(field, values[field.name]);
-          return <Badge key={field.name} color={option?.color} label={option?.label || values[field.name]} />;
-        }
-        return (
-          <span key={field.name} className="text-xs text-on-surface-muted">
-            {field.label}: <b className="font-semibold text-on-surface">{values[field.name]}</b>
-          </span>
-        );
-      })}
+    <div className="flex flex-col items-start gap-1.5 pl-12">
+      {texts.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          {texts.map((field) => (
+            <span key={field.name} className="text-xs text-on-surface-muted">
+              {field.label}: <b className="font-semibold text-on-surface">{values[field.name]}</b>
+            </span>
+          ))}
+        </div>
+      )}
+      {choices.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          {choices.map((field) => {
+            const option = optionOf(field, values[field.name]);
+            return <Badge key={field.name} color={option?.color} label={option?.label || String(values[field.name])} icon={option?.icon} />;
+          })}
+        </div>
+      )}
     </div>
   );
 };
@@ -86,7 +107,7 @@ const EditTile = ({ fields, initialValues, label, onSave, onCancel, saving }) =>
 
   const validate = (trimmed) => {
     const found = {};
-    fields.forEach((field) => {
+    fields.filter((field) => !isChoice(field)).forEach((field) => {
       const value = trimmed[field.name];
       if (!value) found[field.name] = field.requiredMessage || `Completá ${field.label.toLowerCase()}.`;
       else if (field.maxLength && value.length > field.maxLength) found[field.name] = `Máximo ${field.maxLength} caracteres.`;
@@ -96,19 +117,27 @@ const EditTile = ({ fields, initialValues, label, onSave, onCancel, saving }) =>
 
   const submit = async (e) => {
     e.preventDefault();
-    const trimmed = Object.fromEntries(fields.map((field) => [field.name, String(values[field.name] ?? '').trim()]));
+    const trimmed = Object.fromEntries(fields.map((field) => [
+      field.name,
+      field.type === 'switch' ? Boolean(values[field.name]) : String(values[field.name] ?? '').trim(),
+    ]));
     const found = validate(trimmed);
     if (Object.keys(found).length > 0) return setErrors(found);
     await onSave(trimmed);
   };
 
   return (
-    <form onSubmit={submit} className={`${tileCls} border-accent/60 bg-surface-card`} aria-label={label}>
+    <form onSubmit={submit} className={`${tileCls} gap-3 border-accent/60 bg-surface-card`} aria-label={label}>
       <div className="flex items-center gap-3">
         <Initial text={values[fields[0].name]} />
         <span className="text-sm font-semibold text-on-surface">{label}</span>
       </div>
-      {fields.map((field, index) => (
+      {fields.map((field, index) => (field.type === 'switch' ? (
+        <div key={field.name} className="flex items-center justify-between gap-3">
+          <span className="text-xs font-medium text-on-surface-muted">{field.label}</span>
+          <Switch checked={Boolean(values[field.name])} onChange={(checked) => setValue(field.name, checked)} ariaLabel={field.label} />
+        </div>
+      ) : (
         <div key={field.name}>
           {fields.length > 1 && <label htmlFor={`catalog-${field.name}`} className="mb-1 block text-xs font-medium text-on-surface-muted">{field.label}</label>}
           {field.type === 'select' ? (
@@ -136,7 +165,7 @@ const EditTile = ({ fields, initialValues, label, onSave, onCancel, saving }) =>
           )}
           {errors[field.name] && <p className="mt-1 text-xs text-red-500">{errors[field.name]}</p>}
         </div>
-      ))}
+      )))}
       <div className="mt-auto flex justify-end gap-1">
         <IconButton size="small" onClick={onCancel} aria-label="Cancelar" sx={{ color: 'var(--color-on-surface-muted)' }}>
           <CloseIcon fontSize="small" />
@@ -150,7 +179,8 @@ const EditTile = ({ fields, initialValues, label, onSave, onCancel, saving }) =>
 };
 
 /**
- * Catalog — pantalla de todo catálogo (Mercados, Bancos, Categorías, Condición de IVA, Tipos de unidad):
+ * Catalog — pantalla de todo catálogo (Mercados, Bancos, Categorías, Condición de IVA, Tipos de unidad,
+ * Tipos de contenedor):
  * cada registro es una tarjeta, como las del Inicio, con editar y eliminar; la tarjeta "+ Nuevo" agrega.
  * Se edita en la misma tarjeta. Un registro del sistema (is_system) muestra el candado y no se toca.
  *
@@ -163,8 +193,11 @@ const EditTile = ({ fields, initialValues, label, onSave, onCancel, saving }) =>
  *   breadcrumbKey — clave en breadcrumbsMap, ej: '/market'
  *   fields        — campos del registro; el primero es el título de la tarjeta (usar descriptionField).
  *                   Cada uno: { name, label, placeholder?, maxLength?, requiredMessage?,
- *                   type?: 'text' | 'select', options?: [{ value, label, color }] }.
- *                   Todos son obligatorios. Un select se ve en la tarjeta como Badge del color de su opción.
+ *                   type?: 'text' | 'select' | 'switch', options?: [{ value, label, color, icon? }], defaultValue? }.
+ *                   Los de texto son obligatorios y se ven en gris ("Abreviatura: kg").
+ *                   Un select (lista) y un switch (Sí/No, con components/Switch) se ven en la tarjeta como Badge
+ *                   de la opción elegida, con su color e ícono, en una línea debajo de los textos. Las options de
+ *                   un switch son las de value true y false; defaultValue, su valor en el alta (false si no se indica).
  *   deleteEffects — qué pasa al eliminar un registro (lista de textos, recuadro rojo del diálogo)
  *   deleteNote    — opcional: cuándo no se puede eliminar (ej. si tiene productos)
  */
@@ -181,7 +214,7 @@ const Catalog = ({ url, title, itemLabel, newLabel, subtitle, breadcrumbKey, fie
 
   const breadcrumbs = breadcrumbsMap[breadcrumbKey] || [];
   const [titleField, ...detailFields] = fields;
-  const searchableFields = fields.filter((field) => field.type !== 'select');
+  const searchableFields = fields.filter((field) => !isChoice(field));
 
   const fetchItems = async () => {
     setLoading(true);
@@ -311,29 +344,29 @@ const Catalog = ({ url, title, itemLabel, newLabel, subtitle, breadcrumbKey, fie
                 onCancel={() => setEditingId(null)}
               />
             ) : (
-              <article key={row.id} className={`${tileCls} border-border-subtle bg-surface-low/60 transition-colors hover:border-accent/40`}>
+              <article key={row.id} className={`${tileCls} gap-2 border-border-subtle bg-surface-low/60 transition-colors hover:border-accent/40`}>
+                {/* El candado o editar / eliminar van a la derecha del nombre: sin una fila aparte, la tarjeta es más baja. */}
                 <div className="flex min-w-0 items-center gap-3">
                   <Initial text={row.name} />
                   <Tooltip title={row.name} placement="top" arrow disableHoverListener={row.name.length < 24}>
-                    <span className="truncate text-sm font-semibold text-on-surface">{row.name}</span>
+                    <span className="min-w-0 flex-1 truncate text-sm font-semibold text-on-surface">{row.name}</span>
                   </Tooltip>
+                  <div className="flex shrink-0 items-center">
+                    {row.isSystem ? (
+                      <LockedIcon title={SYSTEM_RECORD_REASON} />
+                    ) : (
+                      <>
+                        <IconButton size="small" onClick={() => startEdit(row.id)} aria-label={`Editar ${row.name}`} sx={{ color: 'var(--color-on-surface-muted)', '&:hover': { color: 'var(--color-accent)' } }}>
+                          <EditIcon fontSize="small" />
+                        </IconButton>
+                        <IconButton size="small" onClick={() => setItemToDelete(row)} aria-label={`Eliminar ${row.name}`} sx={{ color: 'var(--color-on-surface-muted)', '&:hover': { color: '#ef4444' } }}>
+                          <DeleteIcon fontSize="small" />
+                        </IconButton>
+                      </>
+                    )}
+                  </div>
                 </div>
                 <TileDetails fields={detailFields} values={row.values} />
-                {/* Alto fijo: con candado o con botones, todas las tarjetas miden lo mismo. */}
-                <div className="mt-auto flex h-[34px] items-center justify-end gap-1">
-                  {row.isSystem ? (
-                    <LockedIcon title={SYSTEM_RECORD_REASON} />
-                  ) : (
-                    <>
-                      <IconButton size="small" onClick={() => startEdit(row.id)} aria-label={`Editar ${row.name}`} sx={{ color: 'var(--color-on-surface-muted)', '&:hover': { color: 'var(--color-accent)' } }}>
-                        <EditIcon fontSize="small" />
-                      </IconButton>
-                      <IconButton size="small" onClick={() => setItemToDelete(row)} aria-label={`Eliminar ${row.name}`} sx={{ color: 'var(--color-on-surface-muted)', '&:hover': { color: '#ef4444' } }}>
-                        <DeleteIcon fontSize="small" />
-                      </IconButton>
-                    </>
-                  )}
-                </div>
               </article>
             )))}
 
@@ -354,7 +387,8 @@ const Catalog = ({ url, title, itemLabel, newLabel, subtitle, breadcrumbKey, fie
               <button
                 type="button"
                 onClick={startAdd}
-                className={`${tileCls} items-center justify-center border-dashed border-accent/50 bg-transparent text-sm font-semibold text-accent transition-colors hover:bg-accent/5`}
+                // self-stretch: mide lo mismo que las tarjetas de su fila.
+                className={`${tileCls} min-h-[4.25rem] gap-1 self-stretch items-center justify-center border-dashed border-accent/50 bg-transparent text-sm font-semibold text-accent transition-colors hover:bg-accent/5`}
               >
                 <AddCircleOutlineIcon />
                 {newLabel}
