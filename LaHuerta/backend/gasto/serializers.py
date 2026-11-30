@@ -1,7 +1,7 @@
 from rest_framework import serializers
 from .models import Gasto
 from tipo_gasto.models import TipoGasto
-from tipo_gasto.serializers import TipoGastoSerializer
+from tipo_gasto.serializers import ExpenseTypeSerializer
 
 class ExpenseSerializer(serializers.ModelSerializer):
     '''
@@ -10,7 +10,7 @@ class ExpenseSerializer(serializers.ModelSerializer):
     el serializador de su modelo. Haciendo esto, se puede visualizar
     más información sobre el tipo de gasto (id, descripcion, etc).
     '''
-    tipo_gasto = TipoGastoSerializer()
+    tipo_gasto = ExpenseTypeSerializer()
 
     class Meta:
         model = Gasto

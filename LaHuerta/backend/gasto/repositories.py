@@ -6,6 +6,9 @@ from django.db.models.functions import Cast
 class ExpenseRepository(IExpenseRepository):
     def get_expenses_by_type_expenses_id(self, tipo_gasto_id):
         return Gasto.objects.filter(tipo_gasto_id=tipo_gasto_id)
+
+    def verify_expenses_with_expense_type_id(self, expense_type_id):
+        return Gasto.objects.filter(tipo_gasto_id=expense_type_id).exists()
     
     def get_all_expenses(self, amount=None, date=None, expense_type=None):
         expenses = Gasto.objects.all() #* En caso de que no se pase ningún dato, trae todo

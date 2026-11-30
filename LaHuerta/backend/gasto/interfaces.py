@@ -7,6 +7,10 @@ class IExpenseRepository(ABC):
         pass
 
     @abstractmethod
+    def verify_expenses_with_expense_type_id(self, expense_type_id):
+        pass
+
+    @abstractmethod
     def get_all_expenses(self, amount=None, date=None, expense_type=None):
         pass
 
