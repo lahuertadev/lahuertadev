@@ -12,6 +12,9 @@ import BackButton from '../../../components/BackButton';
 import PageHeader from '../../../components/PageHeader';
 import DeleteButton from '../../../components/DeleteButton';
 import EditButton from '../../../components/EditButton';
+import { useToast } from '../../../context/ToastContext';
+import { extractErrorMessage } from '../../../utils/errors';
+import DeleteExpenseMessage from '../shared/DeleteExpenseMessage';
 
 const labelCls = 'block text-[0.6875rem] font-bold text-on-surface-muted uppercase tracking-wider mb-1.5';
 
@@ -42,10 +45,18 @@ const ExpenseDetail = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const { showToast } = useToast();
 
   const handleDelete = async () => {
-    await axios.delete(`${expenseUrl}${id}/`);
-    navigate('/expense');
+    try {
+      await axios.delete(`${expenseUrl}${id}/`);
+      showToast('El gasto se eliminó correctamente.');
+      navigate('/expense');
+    } catch (err) {
+      console.error('Error eliminando gasto:', err);
+      setConfirmOpen(false);
+      showToast(extractErrorMessage(err, 'No se pudo eliminar el gasto.'), { variant: 'error' });
+    }
   };
 
   useEffect(() => {
@@ -116,7 +127,14 @@ const ExpenseDetail = () => {
       <AlertDialog
         open={confirmOpen}
         title="Eliminar gasto"
-        message="¿Estás seguro que querés eliminar este gasto? Esta acción no se puede deshacer."
+        message={(
+          <DeleteExpenseMessage
+            expenseType={expense.tipo_gasto?.descripcion}
+            date={formatDate(expense.fecha)}
+            amount={formatCurrency(expense.importe)}
+          />
+        )}
+        confirmLabel="Eliminar gasto"
         onConfirm={handleDelete}
         onCancel={() => setConfirmOpen(false)}
       />

@@ -2,6 +2,7 @@ import { priceListUrl } from '../../../constants/urls';
 import { formatDate } from '../../../utils/date';
 import GenericList from '../../../components/List';
 import { useNavigate } from 'react-router-dom';
+import DeletePriceListMessage from '../shared/DeletePriceListMessage';
 
 const mapPriceListData = (data) => {
   const list = Array.isArray(data) ? data : [];
@@ -20,6 +21,9 @@ const columns = [
 const data = {
   title: 'Listas de Precios',
   subtitle: 'Gestioná las listas y sus precios por bulto y por unidad.',
+  deleteDialogTitle: 'Eliminar lista de precios',
+  deleteMessage: (row) => <DeletePriceListMessage name={row.titulo} />,
+  deleteConfirmLabel: 'Eliminar lista',
   deleteSuccessMessage: (count) =>
     count === 1 ? 'La lista de precios se eliminó correctamente.' : `Se eliminaron ${count} listas de precios correctamente.`,
   fetchUrl: {
@@ -34,6 +38,8 @@ const data = {
     { label: 'Nombre', name: 'nombre', type: 'text' },
   ],
   newLabelText: 'Nueva lista',
+  // Detalle, Editar y Eliminar en una sola columna "Acción" (como Productos), para dejarle más lugar a los datos.
+  groupActions: true,
 };
 
 const PriceListList = () => {
