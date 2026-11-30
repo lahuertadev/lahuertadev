@@ -169,3 +169,15 @@ class TestContainers:
         assert lines_a.count() == 1
         assert lines_a.first().tipo_contenedor == cage
         assert MovimientoVacioContenedor.objects.filter(movimiento_vacio=movement_b).count() == 1
+
+    def test_verify_movements_with_container_type_id_con_renglones_devuelve_true(self):
+        movement = _make_movement(_make_supplier())
+        crate = _make_container_type('Cajón Test')
+        self.repo.create_containers(movement, [_container_data(crate)])
+
+        assert self.repo.verify_movements_with_container_type_id(crate.id) is True
+
+    def test_verify_movements_with_container_type_id_sin_renglones_devuelve_false(self):
+        crate = _make_container_type('Cajón Test')
+
+        assert self.repo.verify_movements_with_container_type_id(crate.id) is False

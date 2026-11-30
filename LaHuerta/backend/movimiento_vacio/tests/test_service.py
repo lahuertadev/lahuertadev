@@ -49,6 +49,9 @@ class FakeEmptyMovementRepo(IEmptyMovementRepository):
     def replace_containers(self, movement, containers):
         self.replaced_containers.append((movement, containers))
 
+    def verify_movements_with_container_type_id(self, container_type_id):
+        return False
+
 
 class FakeSupplierRepo(ISupplierRepository):
     def __init__(self):

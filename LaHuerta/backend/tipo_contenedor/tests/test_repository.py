@@ -61,6 +61,14 @@ class TestContainerTypeRepository:
         item.refresh_from_db()
         assert item.descripcion == "New"
 
+    def test_modify_container_type_actualiza_abreviacion(self):
+        item = make_container_type(descripcion="Cajón", abreviacion="c")
+
+        self.repository.modify_container_type(item, {"descripcion": "Cajón", "abreviacion": "caj"})
+
+        item.refresh_from_db()
+        assert item.abreviacion == "caj"
+
     # ------------------------- DELETE --------------------------
     def test_destroy_container_type_ok(self):
         item = make_container_type(descripcion="Eliminar")
