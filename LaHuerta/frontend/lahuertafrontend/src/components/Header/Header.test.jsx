@@ -33,6 +33,7 @@ test('Catálogos agrupa sus pantallas bajo los títulos de sección, en orden', 
   expect(catalogItems).toEqual([
     'Productos', 'Productos', 'Categorías', 'Tipos de unidad', 'Tipos de contenedor',
     'Clientes y proveedores', 'Condiciones de IVA', 'Bancos', 'Mercados',
+    'Finanzas', 'Tipos de gasto',
   ]);
 });
 

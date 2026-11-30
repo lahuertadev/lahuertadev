@@ -34,7 +34,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useThemeMode } from '../../context/ThemeModeContext';
 import { ROLE_CONFIG } from '../../constants/roles';
 // Logo sobre un círculo blanco para que se vea igual en tema claro y oscuro.
-import logoLaHuerta from '../../assets/logo-lahuerta-fondo-blanco.png';
+import logoLaHuerta from '../../assets/isotipo-lahuerta.png';
 
 const drawerWidth = 240;
 
@@ -445,15 +445,8 @@ export default function MiniDrawer({title, menuOptions, open, onOpenChange}) {
               <img
                 src={logoLaHuerta}
                 alt=""
-                // Borde y sombra suaves: en tema claro marcan el círculo blanco contra el fondo blanco.
-                style={{
-                  height: 40,
-                  width: 40,
-                  objectFit: 'contain',
-                  borderRadius: '50%',
-                  border: '1px solid var(--color-border-subtle)',
-                  boxShadow: '0 1px 3px rgba(0, 0, 0, 0.12)',
-                }}
+                // El isotipo ya trae su anillo verde, que lo marca en los dos temas.
+                style={{ height: 40, width: 40, objectFit: 'contain' }}
               />
               <Typography variant="h6" noWrap component="span" sx={{ fontWeight: 700 }}>
                 {title}

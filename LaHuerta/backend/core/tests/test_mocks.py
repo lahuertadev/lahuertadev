@@ -28,6 +28,7 @@ from provincia.models import Provincia
 from tipo_condicion_iva.models import TipoCondicionIva
 from tipo_contenedor.models import TipoContenedor
 from tipo_factura.models import TipoFactura
+from tipo_gasto.models import TipoGasto
 from tipo_pago.models import TipoPago
 from tipo_unidad.models import TipoUnidad
 from tipo_venta.models import TipoVenta
@@ -42,6 +43,7 @@ ALL_MOCKS = [
     (mocks.mock_payment_type, TipoPago),
     (mocks.mock_category, Categoria),
     (mocks.mock_container_type, TipoContenedor),
+    (mocks.mock_expense_type, TipoGasto),
     (mocks.mock_unit_type, TipoUnidad),
     (mocks.mock_sale_type, TipoVenta),
     (mocks.mock_bill_type, TipoFactura),
