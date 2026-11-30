@@ -18,7 +18,6 @@ const ExpenseTypeList = () => (
     fields={FIELDS}
     deleteEffects={DELETE_EFFECTS}
     deleteNote={DELETE_NOTE}
-    groupSystem
   />
 );
 

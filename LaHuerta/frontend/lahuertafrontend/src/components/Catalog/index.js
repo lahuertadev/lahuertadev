@@ -200,7 +200,6 @@ const EditTile = ({ fields, initialValues, label, onSave, onCancel, saving }) =>
  *                   un switch son las de value true y false; defaultValue, su valor en el alta (false si no se indica).
  *   deleteEffects — qué pasa al eliminar un registro (lista de textos, recuadro rojo del diálogo)
  *   deleteNote    — opcional: cuándo no se puede eliminar (ej. si tiene productos)
- *   groupSystem   — opcional: separa los registros del sistema de los agregados, cada grupo con su título
  */
 const byName = (a, b) => a.name.localeCompare(b.name, 'es');
 
@@ -212,8 +211,9 @@ const GroupTitle = ({ label, count, separated }) => (
   </h3>
 );
 
-// groupSystem: separa los registros del sistema de los agregados, cada grupo con su título y en orden alfabético.
-const Catalog = ({ url, title, itemLabel, newLabel, subtitle, breadcrumbKey, fields, deleteEffects = [], deleteNote, groupSystem = false }) => {
+// Los registros van en orden alfabético. Si el catálogo tiene registros del sistema, se separan de los agregados,
+// cada grupo con su título.
+const Catalog = ({ url, title, itemLabel, newLabel, subtitle, breadcrumbKey, fields, deleteEffects = [], deleteNote }) => {
   const navigate = useNavigate();
   const { showToast } = useToast();
   const [rows, setRows] = useState([]);
@@ -258,6 +258,7 @@ const Catalog = ({ url, title, itemLabel, newLabel, subtitle, breadcrumbKey, fie
 
   const systemRows = visibleRows.filter((row) => row.isSystem);
   const addedRows = visibleRows.filter((row) => !row.isSystem);
+  const hasSystemRows = rows.some((row) => row.isSystem);
 
   // Si el backend rechaza (ej. un duplicado), el error va en un toast y la tarjeta queda abierta para corregir.
   const save = async (values, id = null) => {
@@ -385,7 +386,7 @@ const Catalog = ({ url, title, itemLabel, newLabel, subtitle, breadcrumbKey, fie
         ) : (
           // items-start: la tarjeta en edición crece sola, sin estirar las de su fila.
           <div className="grid grid-cols-1 items-start gap-3 px-5 pb-6 sm:grid-cols-2 sm:px-6 lg:grid-cols-4">
-            {groupSystem ? (
+            {hasSystemRows ? (
               <>
                 {systemRows.length > 0 && <GroupTitle label="Del sistema" count={systemRows.length} />}
                 {systemRows.map(renderTile)}
