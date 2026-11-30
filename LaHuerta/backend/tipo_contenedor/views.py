@@ -1,13 +1,23 @@
+import logging
+
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.viewsets import ViewSet
 from .serializers import ContainerTypeSerializer
 from .interfaces import IContainerTypeRepository
 from .repositories import ContainerTypeRepository
-from .exceptions import ContainerHasProductsException, ContainerNotFoundException
-from producto.repositories import ProductRepository
+from .exceptions import (
+    ContainerEmptyRequirementLockedException,
+    ContainerHasEmptyMovementsException,
+    ContainerHasProductsException,
+    ContainerNotFoundException
+)
+from .service import ContainerTypeService
+from .factory import build_container_type_service
 from core.mixins import SystemProtectedMixin
 from core.exceptions import SystemEntityException
+
+logger = logging.getLogger(__name__)
 
 
 class ContainerTypeViewSet(SystemProtectedMixin, ViewSet):
@@ -15,9 +25,12 @@ class ContainerTypeViewSet(SystemProtectedMixin, ViewSet):
     Gestión de Tipos de Contenedores
     '''
 
-    def __init__(self, repository: IContainerTypeRepository = None, **kwargs):
+    def __init__(self, repository: IContainerTypeRepository = None, service: ContainerTypeService = None, **kwargs):
         super().__init__(**kwargs)
         self.repository = repository or ContainerTypeRepository()
+        self.service = service or build_container_type_service(
+            container_type_repository=self.repository
+        )
 
     def list(self, request):
         '''
@@ -41,8 +54,9 @@ class ContainerTypeViewSet(SystemProtectedMixin, ViewSet):
         except ContainerNotFoundException as e:
             return Response({'error': str(e)}, status=status.HTTP_404_NOT_FOUND)
         except Exception:
+            logger.exception('Error al obtener tipo de contenedor pk=%s', pk)
             return Response({'error': 'Ocurrió un error inesperado'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
-    
+
     def create(self, request):
         '''
         Crea un nuevo tipo de contenedor
@@ -57,7 +71,7 @@ class ContainerTypeViewSet(SystemProtectedMixin, ViewSet):
             except Exception as e:
                 return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-    
+
     def update(self, request, pk=None):
         '''
         Actualiza un tipo de contenedor
@@ -69,24 +83,25 @@ class ContainerTypeViewSet(SystemProtectedMixin, ViewSet):
 
             self._check_system_protected(container_type)
 
-            serializer = ContainerTypeSerializer(data=request.data)
+            serializer = ContainerTypeSerializer(container_type, data=request.data)
             if not serializer.is_valid():
                 return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-            container_type = self.repository.modify_container_type(container_type, serializer.validated_data)
+            container_type = self.service.update_container_type(container_type, serializer.validated_data)
             container_type_serialized = ContainerTypeSerializer(container_type)
             return Response(container_type_serialized.data, status=status.HTTP_200_OK)
 
-        except SystemEntityException as e:
+        except (SystemEntityException, ContainerEmptyRequirementLockedException) as e:
             return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
         except ContainerNotFoundException as e:
             return Response({'error': str(e)}, status=status.HTTP_404_NOT_FOUND)
         except Exception:
+            logger.exception('Error al actualizar tipo de contenedor pk=%s', pk)
             return Response({'error': 'Ocurrió un error inesperado'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
     def destroy(self, request, pk=None):
         '''
-        Elimina un tipo de contenedor.
+        Elimina un tipo de contenedor si no tiene productos ni movimientos de vacíos.
         '''
         try:
             container_type = self.repository.get_container_by_id(pk)
@@ -96,20 +111,13 @@ class ContainerTypeViewSet(SystemProtectedMixin, ViewSet):
 
             self._check_system_protected(container_type)
 
-            product_repository = ProductRepository()
-            related_products = product_repository.verify_products_with_container_type_id(pk)
-
-            if related_products:
-                raise ContainerHasProductsException('El tipo de contenedor seleccionado tiene productos asociados')
-            
-            self.repository.destroy_container_type(container_type)
+            self.service.delete_container_type(container_type)
             return Response({'message': 'Tipo de contenedor eliminado exitosamente'}, status=status.HTTP_204_NO_CONTENT)
-        
-        except SystemEntityException as e:
-            return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
-        except ContainerHasProductsException as e:
+
+        except (SystemEntityException, ContainerHasProductsException, ContainerHasEmptyMovementsException) as e:
             return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
         except ContainerNotFoundException as e:
             return Response({'error': str(e)}, status=status.HTTP_404_NOT_FOUND)
-        except Exception as e:
+        except Exception:
+            logger.exception('Error al eliminar tipo de contenedor pk=%s', pk)
             return Response({'error': 'Ocurrió un error inesperado'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
