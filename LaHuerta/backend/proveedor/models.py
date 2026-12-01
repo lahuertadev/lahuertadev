@@ -7,7 +7,7 @@ class Proveedor(models.Model):
     nave = models.SmallIntegerField(null=True, blank=True)
     cuenta_corriente = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     nombre_fantasia = models.CharField(max_length=50)
-    mercado = models.ForeignKey(Mercado, on_delete=models.CASCADE)
+    mercado = models.ForeignKey(Mercado, on_delete=models.PROTECT)
 
     def __str__(self):
         return f'{self.nombre} (Puesto: {self.puesto} - Nave:{self.nave})'
