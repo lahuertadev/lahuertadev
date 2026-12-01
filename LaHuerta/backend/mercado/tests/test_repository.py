@@ -1,9 +1,11 @@
 import pytest
 from django.db import IntegrityError
+from django.db.models import ProtectedError
 
 from mercado.models import Mercado
 from mercado.repositories import MarketRepository
-from core.tests.factories import make_market
+from core.tests.factories import make_market, make_supplier
+from proveedor.models import Proveedor
 
 
 @pytest.mark.django_db
@@ -68,3 +70,32 @@ class TestMarketRepository:
         self.repository.delete_market(item)
 
         assert Mercado.objects.count() == 0
+
+    def test_delete_market_with_suppliers_is_protected(self):
+        market = make_market(descripcion="Con proveedores")
+        supplier = make_supplier(mercado=market)
+
+        with pytest.raises(ProtectedError):
+            self.repository.delete_market(market)
+
+        assert Mercado.objects.filter(id=market.id).exists()
+        assert Proveedor.objects.filter(id=supplier.id).exists()
+
+    # ------------------------- HAS SUPPLIERS -------------------
+    def test_market_has_suppliers_true(self):
+        market = make_market(descripcion="Central")
+        make_supplier(mercado=market)
+
+        assert self.repository.market_has_suppliers(market) is True
+
+    def test_market_has_suppliers_false(self):
+        market = make_market(descripcion="Vacio")
+        make_supplier()
+
+        assert self.repository.market_has_suppliers(market) is False
+
+    # ------------------------- IS SYSTEM -----------------------
+    def test_create_market_is_not_system_by_default(self):
+        result = self.repository.create_market({"descripcion": "Nuevo"})
+
+        assert result.is_system is False
