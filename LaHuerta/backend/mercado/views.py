@@ -1,3 +1,5 @@
+import logging
+
 from rest_framework.viewsets import ViewSet
 from rest_framework.response import Response
 from rest_framework import status
@@ -6,10 +8,18 @@ from django.db import IntegrityError
 from .repositories import MarketRepository
 from .interfaces import IMarketRepository
 from .serializers import MarketSerializer, MarketCreateSerializer, MarketUpdateSerializer
-from .exceptions import MarketNotFoundException, MarketDescriptionAlreadyExistsException
+from .exceptions import (
+    MarketNotFoundException,
+    MarketDescriptionAlreadyExistsException,
+    MarketHasSuppliersException,
+)
+from core.mixins import SystemProtectedMixin
+from core.exceptions import SystemEntityException
+
+logger = logging.getLogger(__name__)
 
 
-class MarketViewSet(ViewSet):
+class MarketViewSet(SystemProtectedMixin, ViewSet):
     '''
     Gestión de mercados.
     '''
@@ -27,6 +37,7 @@ class MarketViewSet(ViewSet):
             return Response(MarketSerializer(markets, many=True).data, status=status.HTTP_200_OK)
 
         except Exception:
+            logger.exception('Error al obtener los mercados')
             return Response(
                 {'detail': 'Error al obtener los mercados.'},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -47,6 +58,7 @@ class MarketViewSet(ViewSet):
             return Response({'detail': str(e)}, status=status.HTTP_404_NOT_FOUND)
 
         except Exception:
+            logger.exception('Error al obtener el mercado pk=%s', pk)
             return Response(
                 {'detail': 'Error al obtener el mercado.'},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -85,6 +97,8 @@ class MarketViewSet(ViewSet):
             if not market:
                 raise MarketNotFoundException('Mercado no encontrado.')
 
+            self._check_system_protected(market)
+
             serializer = MarketUpdateSerializer(market, data=request.data)
             if not serializer.is_valid():
                 return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
@@ -95,7 +109,7 @@ class MarketViewSet(ViewSet):
         except MarketNotFoundException as e:
             return Response({'detail': str(e)}, status=status.HTTP_404_NOT_FOUND)
 
-        except MarketDescriptionAlreadyExistsException as e:
+        except (SystemEntityException, MarketDescriptionAlreadyExistsException) as e:
             return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
         except IntegrityError:
@@ -105,6 +119,7 @@ class MarketViewSet(ViewSet):
             )
 
         except Exception:
+            logger.exception('Error al actualizar el mercado pk=%s', pk)
             return Response(
                 {'detail': 'Error al actualizar el mercado.'},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -119,6 +134,8 @@ class MarketViewSet(ViewSet):
             if not market:
                 raise MarketNotFoundException('Mercado no encontrado.')
 
+            self._check_system_protected(market)
+
             serializer = MarketUpdateSerializer(market, data=request.data, partial=True)
             if not serializer.is_valid():
                 return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
@@ -129,7 +146,7 @@ class MarketViewSet(ViewSet):
         except MarketNotFoundException as e:
             return Response({'detail': str(e)}, status=status.HTTP_404_NOT_FOUND)
 
-        except MarketDescriptionAlreadyExistsException as e:
+        except (SystemEntityException, MarketDescriptionAlreadyExistsException) as e:
             return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
         except IntegrityError:
@@ -139,6 +156,7 @@ class MarketViewSet(ViewSet):
             )
 
         except Exception:
+            logger.exception('Error al actualizar el mercado pk=%s', pk)
             return Response(
                 {'detail': 'Error al actualizar el mercado.'},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -153,13 +171,24 @@ class MarketViewSet(ViewSet):
             if not market:
                 raise MarketNotFoundException('Mercado no encontrado.')
 
+            self._check_system_protected(market)
+
+            if self.market_repository.market_has_suppliers(market):
+                raise MarketHasSuppliersException(
+                    'No se puede eliminar el mercado porque tiene proveedores asociados.'
+                )
+
             self.market_repository.delete_market(market)
             return Response(status=status.HTTP_204_NO_CONTENT)
 
         except MarketNotFoundException as e:
             return Response({'detail': str(e)}, status=status.HTTP_404_NOT_FOUND)
 
+        except (SystemEntityException, MarketHasSuppliersException) as e:
+            return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
         except Exception:
+            logger.exception('Error al eliminar el mercado pk=%s', pk)
             return Response(
                 {'detail': 'Error al eliminar el mercado.'},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,

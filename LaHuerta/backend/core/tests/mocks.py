@@ -110,7 +110,7 @@ def mock_vat_condition(**overrides):
 
 def mock_market(**overrides):
     n = _next()
-    return _build(Mercado, {'id': n, 'descripcion': f'Mercado {n}'}, overrides)
+    return _build(Mercado, {'id': n, 'descripcion': f'Mercado {n}', 'is_system': False}, overrides)
 
 
 def mock_bank(**overrides):
