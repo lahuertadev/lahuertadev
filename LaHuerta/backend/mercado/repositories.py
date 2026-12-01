@@ -1,4 +1,5 @@
 from .models import Mercado
+from proveedor.models import Proveedor
 from .interfaces import IMarketRepository
 
 
@@ -20,6 +21,9 @@ class MarketRepository(IMarketRepository):
             setattr(market, key, value)
         market.save()
         return market
+
+    def market_has_suppliers(self, market):
+        return Proveedor.objects.filter(mercado=market).exists()
 
     def delete_market(self, market):
         market.delete()

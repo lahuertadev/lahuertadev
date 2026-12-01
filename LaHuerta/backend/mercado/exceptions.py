@@ -4,3 +4,11 @@ class MarketNotFoundException(Exception):
 
 class MarketDescriptionAlreadyExistsException(Exception):
     pass
+
+
+class MarketHasSuppliersException(Exception):
+    '''
+    Lanzada cuando el mercado tiene proveedores asociados.
+    '''
+    pass
+

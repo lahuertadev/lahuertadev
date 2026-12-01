@@ -20,5 +20,9 @@ class IMarketRepository(ABC):
         pass
 
     @abstractmethod
+    def market_has_suppliers(self, market):
+        pass
+
+    @abstractmethod
     def delete_market(self, market):
         pass
