@@ -1,5 +1,6 @@
 import logging
 from rest_framework import viewsets, status
+from rest_framework.decorators import action
 from rest_framework.response import Response
 from .repositories import BuyRepository
 from .interfaces import IBuyRepository
@@ -10,9 +11,15 @@ from .serializers import (
     BuyCreateSerializer,
     BuyBulkCreateSerializer,
     BuyUpdateSerializer,
+    BuyCancelSerializer,
     BuyQueryParamsSerializer,
 )
-from .exceptions import BuyNotFoundException, BuySupplierChangeBlockedException, BuyWithPaymentsException
+from .exceptions import (
+    BuyCancelBlockedException,
+    BuyEditBlockedException,
+    BuyNotFoundException,
+    BuySupplierChangeBlockedException,
+)
 from .factory import build_buy_service
 
 logger = logging.getLogger(__name__)
@@ -32,8 +39,9 @@ class BuyViewSet(viewsets.ViewSet):
 
     def list(self, request):
         '''
-        Lista todas las compras. Acepta filtros por proveedor_id, proveedor (supplier: puesto o nombre),
-        fechas, importe y payment_status (por_pagar: pendientes y parciales; abonadas).
+        Lista las compras vigentes. Acepta filtros por proveedor_id, proveedor (supplier: puesto o nombre),
+        fechas, importe y payment_status (por_pagar: pendientes y parciales; abonadas; anuladas: solo
+        las anuladas).
         '''
         serializer = BuyQueryParamsSerializer(data=request.query_params)
         serializer.is_valid(raise_exception=True)
@@ -162,7 +170,7 @@ class BuyViewSet(viewsets.ViewSet):
         except BuyNotFoundException as e:
             return Response({'detail': str(e)}, status=status.HTTP_404_NOT_FOUND)
 
-        except BuySupplierChangeBlockedException as e:
+        except (BuySupplierChangeBlockedException, BuyEditBlockedException) as e:
             return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
         except Exception:
@@ -189,28 +197,32 @@ class BuyViewSet(viewsets.ViewSet):
         except BuyNotFoundException as e:
             return Response({'detail': str(e)}, status=status.HTTP_404_NOT_FOUND)
 
-        except BuySupplierChangeBlockedException as e:
+        except (BuySupplierChangeBlockedException, BuyEditBlockedException) as e:
             return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
         except Exception:
             logger.exception("Error al actualizar compra pk=%s", pk)
             return Response({'detail': 'Error al actualizar la compra.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
-    def destroy(self, request, pk=None):
+    @action(detail=True, methods=['post'], url_path='cancel')
+    def cancel(self, request, pk=None):
         '''
-        Elimina una compra y revierte el importe de la cuenta corriente del proveedor.
-        No se puede si la cubre algún pago, vigente o anulado (400).
+        Anula la compra. Una compra no se elimina: queda
+        como registro con estado Anulada. Ver BuyService.cancel_buy.
         '''
+        serializer = BuyCancelSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
         try:
-            self.service.delete_buy(buy_id=pk)
-            return Response(status=status.HTTP_204_NO_CONTENT)
+            buy = self.service.cancel_buy(buy_id=pk, reason=serializer.validated_data['motivo'])
+            return Response(BuyDetailResponseSerializer(buy).data, status=status.HTTP_200_OK)
 
         except BuyNotFoundException as e:
             return Response({'detail': str(e)}, status=status.HTTP_404_NOT_FOUND)
 
-        except BuyWithPaymentsException as e:
+        except BuyCancelBlockedException as e:
             return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
         except Exception:
-            logger.exception("Error al eliminar compra pk=%s", pk)
-            return Response({'detail': 'Error al eliminar la compra.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            logger.exception("Error al anular compra pk=%s", pk)
+            return Response({'detail': 'Error al anular la compra.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)

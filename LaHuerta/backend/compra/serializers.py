@@ -6,7 +6,8 @@ from proveedor.serializers import SupplierSerializer
 from compra_producto.serializers import BuyItemResponseSerializer, BuyItemCreateSerializer
 from cheque_propio.models import OwnCheck
 from estado_cheque.constants import RECHAZADO
-from .constants import LIST_STATUS_CHOICES
+from pago_compra.constants import PaymentState
+from .constants import CANCEL_REASON_MAX_LENGTH, LIST_STATUS_CHOICES
 
 
 def validate_unique_products(items):
@@ -32,12 +33,13 @@ def validate_unique_products(items):
 
 class BuyResponseSerializer(serializers.ModelSerializer):
     '''
-    DTO de lectura: compra con proveedor, ítems y estado de pago.
+    DTO de lectura: compra con proveedor, ítems, estado de pago y anulación.
     '''
     proveedor = SupplierSerializer()
     items = BuyItemResponseSerializer(many=True, source='compraproducto_set')
     payment_status = serializers.SerializerMethodField()
     outstanding_balance = serializers.SerializerMethodField()
+    current_payments = serializers.SerializerMethodField()
 
     def get_payment_status(self, obj):
         return BuyService.calculate_payment_status(obj)
@@ -45,9 +47,25 @@ class BuyResponseSerializer(serializers.ModelSerializer):
     def get_outstanding_balance(self, obj):
         return BuyService.calculate_outstanding_balance(obj)
 
+    def get_current_payments(self, obj):
+        applications = sorted(
+            (
+                application for application in obj.payment_applications.all()
+                if application.pago_compra.estado_pago == PaymentState.VIGENTE
+            ),
+            key=lambda application: application.pago_compra.id,
+        )
+        return [
+            {'id': application.pago_compra.id, 'importe_aplicado': application.importe}
+            for application in applications
+        ]
+
     class Meta:
         model = Compra
-        fields = ['id', 'fecha', 'importe', 'senia', 'proveedor', 'items', 'payment_status', 'outstanding_balance']
+        fields = [
+            'id', 'fecha', 'importe', 'senia', 'proveedor', 'items', 'payment_status', 'outstanding_balance',
+            'estado_compra', 'fecha_anulacion', 'motivo_anulacion', 'current_payments',
+        ]
 
 
 class BuyDetailResponseSerializer(BuyResponseSerializer):
@@ -141,6 +159,11 @@ class BuyUpdateSerializer(serializers.Serializer):
 
         validate_unique_products(items)
         return items
+
+
+class BuyCancelSerializer(serializers.Serializer):
+    '''DTO para anular una compra'''
+    motivo = serializers.CharField(max_length=CANCEL_REASON_MAX_LENGTH)
 
 
 class BuyQueryParamsSerializer(serializers.Serializer):
