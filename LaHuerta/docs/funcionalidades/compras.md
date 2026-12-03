@@ -4,12 +4,12 @@
 Registrar las compras que La Huerta realiza a sus proveedores, incluyendo los productos adquiridos, cantidades, precios y señas. Cada compra actualiza automáticamente la cuenta corriente del proveedor.
 
 ## Alcance
-- Crear, editar y eliminar compras.
+- Crear, editar y anular compras (una compra no se elimina: se anula y queda como registro, DEV-159).
 - Cargar de una vez varias compras a distintos proveedores para una misma fecha (carga masiva).
 - Listar compras con filtros por proveedor (puesto o nombre, como en Pagos de Compras), importe y rango de fechas.
 - Cada compra tiene uno o más ítems (productos) con cantidad, precio por bulto y precio unitario.
 - El importe final se calcula como: `Σ(cantidad × precio_bulto) - seña`.
-- La cuenta corriente del proveedor se ajusta automáticamente al crear, editar o eliminar una compra.
+- La cuenta corriente del proveedor se ajusta automáticamente al crear, editar o anular una compra.
 - El estado de pago (PENDIENTE, PARCIAL, ABONADO) y el saldo pendiente de cada compra salen de la seña más lo que le aplicaron sus pagos. Un pago puede cubrir varias compras: a cada una le cuenta solo lo que le aplicó (DEV-150, ver `pagos-compras.md`).
 
 ## Flujo de uso
@@ -20,7 +20,7 @@ Registrar las compras que La Huerta realiza a sus proveedores, incluyendo los pr
 5. Agrega productos a la tabla de ítems: selecciona producto, ingresa cantidad, precio por bulto y precio unitario.
 6. El formulario calcula el subtotal por ítem y el total general en tiempo real.
 7. Confirma. El sistema guarda la compra, actualiza la cuenta corriente del proveedor y redirige al listado.
-8. Desde el listado puede editar o eliminar una compra existente.
+8. Desde el listado puede editar o anular una compra existente (ver [Anular una compra](#anular-una-compra)).
 
 ## Validaciones importantes
 - Debe seleccionarse un proveedor.
@@ -33,20 +33,42 @@ Registrar las compras que La Huerta realiza a sus proveedores, incluyendo los pr
 - El precio unitario es opcional.
 
 ## Pantallas involucradas
-- `/buy` — Listado de compras, con solapas **Todas** (al entrar), **Por pagar** (pendientes y parciales: las que tienen saldo) y **Abonadas**.
+- `/buy` — Listado de compras, con solapas **Vigentes** (al entrar), **Por pagar** (pendientes y parciales: las que tienen saldo), **Abonadas** y **Anuladas**. Las tres primeras traen solo compras vigentes. La acción de la columna Acción es **Anular**; en una compra anulada, Editar y Anular quedan grisados.
 - `/buy/create` — Elección del tipo de carga (simple o masiva)
 - `/buy/create/simple` — Formulario de nueva compra (un proveedor)
 - `/buy/create/bulk` — Carga masiva de compras
-- `/buy/edit/:id` — Formulario de edición de compra
-- `/buy/detail/:id` — Detalle de compra: datos, importes, estado de pago, productos y **pagos** (cada pago con su fecha, tipo y lo que le aplicó a esta compra; si el pago cubre varias compras, también su importe total). Tocar un pago abre su detalle.
+- `/buy/edit/:id` — Formulario de edición de compra (una compra anulada no se edita: la pantalla lo avisa y ofrece volver al detalle)
+- `/buy/detail/:id` — Detalle de compra: datos, importes, estado de pago, productos y **pagos** (cada pago con su fecha, tipo y lo que le aplicó a esta compra; si el pago cubre varias compras, también su importe total). Tocar un pago abre su detalle. Si la compra está anulada, arriba de todo se ve la sección **Anulación** (fecha y motivo) y no hay Editar ni Anular; los pagos se siguen listando como registro. En mobile, Anular está abajo, junto a Editar y Volver.
 
 ## Endpoints involucrados
-- `GET /buy/` — Listado con filtros opcionales (`supplier`: puesto exacto o parte del nombre; `proveedor_id`, `fecha_desde`, `fecha_hasta`, `importe_min`, `importe_max`; `payment_status`: `por_pagar` o `abonadas`, comparando el importe con la seña más lo aplicado por los pagos vigentes)
+- `GET /buy/` — Listado de compras vigentes con filtros opcionales (`supplier`: puesto exacto o parte del nombre; `proveedor_id`, `fecha_desde`, `fecha_hasta`, `importe_min`, `importe_max`; `payment_status`: `por_pagar` o `abonadas`, comparando el importe con la seña más lo aplicado por los pagos vigentes, o `anuladas`, que trae solo las anuladas). Cada compra trae `estado_compra`, `fecha_anulacion`, `motivo_anulacion` y `current_payments` (los pagos vigentes que la cubren, con lo que le aplica cada uno).
 - `POST /buy/` — Crear compra
 - `POST /buy/bulk/` — Crear varias compras para una misma fecha (carga masiva)
 - `GET /buy/:id/` — Detalle de compra, con `payments` (`id`, `fecha_pago`, `tipo_pago`, `importe_abonado`, `importe_aplicado`). El listado no trae los pagos.
 - `PUT /buy/:id/` — Actualizar compra
-- `DELETE /buy/:id/` — Eliminar compra (400 si la cubre algún pago, vigente o anulado)
+- `POST /buy/:id/cancel/` — Anular compra con `{ motivo }` (obligatorio, hasta 200 caracteres). 400 sin motivo o si ya está anulada; responde el detalle de la compra anulada. `PUT`/`PATCH` de una compra anulada devuelven 400. Ya no hay `DELETE`.
+
+## Anular una compra
+Una compra no se elimina: se anula (DEV-159), igual que los pagos. Sirve para una compra cargada por error o una operación que se cayó.
+
+### Flujo de uso
+1. En el listado, **Anular** en la columna Acción (en mobile, desde el detalle).
+2. El diálogo dice el número, el proveedor y el importe de la compra, cuánto baja la deuda con el proveedor (importe menos seña) y qué pagos vigentes dejan de aplicarle cuánto.
+3. Se escribe el **motivo**, obligatorio: sin motivo no se puede confirmar.
+4. Al confirmar, la compra pasa a la solapa **Anuladas** con su fecha de anulación y su motivo.
+
+### Qué pasa al anular
+- **Cuenta corriente:** baja la deuda de la compra (importe menos seña).
+- **Pagos vigentes que la cubren:** no se anulan, porque el pago existió (el proveedor recibió la plata o los cheques). Lo que le aplicaban a la compra queda **a cuenta**, a favor de La Huerta con el proveedor. Sus cheques no cambian.
+- **Pagos anulados que la cubrían:** no se tocan; su importe ya había vuelto a la cuenta corriente.
+- **Registro:** la compra conserva lo que le había aplicado cada pago, y cada pago sigue mostrando la compra, tachada y con la etiqueta "Compra anulada".
+
+Ejemplo: una compra de $500.000 con un pago vigente de $300.000 y uno anulado de $200.000. Antes de anularla, la deuda con el proveedor era $200.000. Al anularla baja $500.000 y queda en -$300.000: los $300.000 del pago vigente quedan a cuenta, y el pago anulado queda igual.
+
+### Después de anular
+- La compra anulada no se puede editar ni volver a anular, y no aparece entre las compras pendientes al cargar o editar un pago.
+- Lo que quedó a cuenta se puede aplicar a otra compra editando el pago (por ejemplo, a la compra cargada bien).
+- Si la compra era de una carga masiva por error, se puede volver a cargar la del mismo proveedor y fecha: las anuladas no cuentan para el aviso de compra repetida.
 
 ## Carga masiva
 
@@ -83,9 +105,8 @@ Los formularios de compra (carga simple y masiva) muestran un aviso fijo record�
 ## Consideraciones
 - La cuenta corriente del proveedor (`cuenta_corriente`) se actualiza automáticamente en el backend con cada operación de compra.
 - Al editar una compra y cambiar el proveedor, el sistema ajusta el balance de ambos proveedores.
-- Al eliminar una compra, el importe se revierte en la cuenta corriente del proveedor.
-- Una compra que cubre algún pago, vigente o anulado, no se puede eliminar (DEV-150): el pago conserva sus compras como registro. Con un pago vigente, primero hay que editarlo y destildar la compra; con un pago anulado, la compra ya no se puede eliminar. El mensaje de error nombra los pagos.
-- El diálogo de eliminar dice el número, el proveedor y el importe de la compra, y cuánto baja la deuda con el proveedor (importe menos seña).
+- Al anular una compra, su deuda neta (importe menos seña) se revierte en la cuenta corriente del proveedor. Antes (DEV-150) una compra que cubría algún pago no se podía eliminar; DEV-159 reemplaza ese bloqueo por la anulación.
+- Una compra anulada no tiene saldo pendiente. En el listado su estado se ve como "Anulada".
 - Un pago anulado deja de contar para lo pagado y el estado de la compra; el detalle lo sigue listando, tachado y con la etiqueta "Anulado".
 - El precio unitario no afecta el cálculo del importe total; es un dato informativo para la gestión de precios de venta.
 - Los vacíos **no forman parte de la compra** ni de su importe: impactan en la cuenta corriente del proveedor a través de sus propios movimientos (ver [vacios.md](vacios.md)).

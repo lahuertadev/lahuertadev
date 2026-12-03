@@ -42,16 +42,24 @@ Un pago no se elimina: se **anula**. Vale igual para todos los tipos de pago (ef
 3. El pago queda con estado **Anulado** y la fecha de anulación. Se sigue viendo en el listado (solapa Anulados, con el importe tachado), en su detalle, en el detalle de sus compras y en el de sus cheques emitidos, pero no cuenta para nada. No se puede editar ni volver a anular.
 4. El detalle del pago anulado sigue mostrando **todos los cheques con que se registró**, de clientes y emitidos. Los que quedaron libres figuran como **Liberado**, aunque después se hayan usado en otro pago (también con otro proveedor); los rechazados o anulados conservan su estado.
 
+### Una compra del pago se anula
+Una compra no se elimina: se anula (DEV-159, ver `compras.md`). El pago que la cubría **no se anula**, porque existió: lo que le aplicaba a la compra pasa a quedar **a cuenta**, sin tener que editar el pago. Sus cheques no cambian.
+- En el detalle del pago, la compra sigue listada como registro: su número y lo aplicado aparecen tachados, con la etiqueta "Compra anulada" y "Quedó a cuenta". El importe a cuenta suma esa parte.
+- En el listado, la columna **Concepto** deja de contarla ("2 compras" pasa a "1 compra", "1 compra" pasa a "A cuenta"), y el filtro Concepto la trata igual.
+- Al editar el pago, la compra anulada no se ofrece ni se puede tildar; lo que quedó a cuenta se puede aplicar a otra compra.
+- Un pago anulado que cubría la compra no cambia.
+
 ### Rechazo o anulación de un cheque
 Al rechazar un cheque de cliente endosado (ver `cheques-clientes.md`), o registrar el rechazo o la anulación de un cheque emitido (ver `cheques-propios.md`):
 1. La Huerta vuelve a deberle al proveedor lo que valía ese cheque en el pago (sube su cuenta corriente).
-2. El pago baja su importe en esa parte, descontada primero de su compra más nueva, después de la anterior, y así. Esas compras vuelven a PARCIAL o PENDIENTE. Si las compras no alcanzan, el resto sale de lo que el pago tenía a cuenta.
+2. El pago baja su importe en esa parte, descontada primero de su compra vigente más nueva, después de la anterior, y así. Esas compras vuelven a PARCIAL o PENDIENTE. Si las compras no alcanzan, el resto sale de lo que el pago tenía a cuenta.
 3. El pago no se elimina aunque quede en cero: el cheque rechazado o anulado queda visible en él como registro, y sus compras siguen listadas con lo que les quedó aplicado.
 
 ## Validaciones importantes
 - Todo pago tiene proveedor, y las compras que cubre son de ese proveedor (`PaymentSupplierMismatchException`).
 - Ninguna compra recibe más que su saldo pendiente (`PaymentExceedsBalanceException`). Al editar, el saldo de cada compra cuenta lo que este pago ya le aplicaba.
 - Lo aplicado a las compras no supera el importe del pago (`PaymentApplicationsExceedAmountException`); lo que sobra queda a cuenta.
+- No se le aplica un pago a una compra anulada (`PaymentCancelledPurchaseException`).
 - Una compra no puede estar dos veces en el mismo pago, y lo aplicado a cada una es mayor a cero.
 - Lo que queda a cuenta no tiene tope: el saldo del proveedor puede quedar a favor de La Huerta.
 - **Un cheque, un pago:** cada cheque, de cliente o emitido, se usa entero y en un solo pago vigente. Un cheque emitido que ya está en un pago vigente no se acepta en otro (`OwnCheckNotAvailableException`).
@@ -64,8 +72,8 @@ Al rechazar un cheque de cliente endosado (ver `cheques-clientes.md`), o registr
 - No se puede cambiar el proveedor de una compra que ya tiene pagos (`BuySupplierChangeBlockedException`).
 
 ## Pantallas involucradas
-- `/purchase-payment` — Listado. La columna **Proveedor** muestra "Puesto 21 - Nombre": primero el puesto, que es como se identifica al proveedor; si el nombre es largo se corta con "…" y se ve completo al pasar el mouse. La columna **Concepto** muestra cuántas compras cubre el pago ("1 compra", "3 compras") o "A cuenta"; los números de cada compra se ven en el detalle del pago. El ícono rojo junto al tipo de pago marca un pago con un cheque rechazado o anulado. Las acciones de cada fila (ver detalle, editar y anular) están juntas en la columna **Acción**; un pago anulado (solapa Anulados) muestra el importe tachado, sin etiqueta porque la solapa ya lo dice, y no deja editarlo ni anularlo.
-  Solapas **Vigentes** y **Anulados** debajo del título: al entrar se ven los vigentes, y la solapa elegida se combina con los filtros. Filtros: **Proveedor** (un número busca por puesto; un texto, por nombre), **Concepto** (Compras: cubre al menos una compra; A cuenta: no cubre ninguna), **Tipo de pago**, **Importe mín./máx.** y **Fecha desde/hasta** (fecha del pago). El listado se ordena del pago más nuevo al más viejo.
+- `/purchase-payment` — Listado. La columna **Proveedor** muestra "Puesto 21 - Nombre": primero el puesto, que es como se identifica al proveedor; si el nombre es largo se corta con "…" y se ve completo al pasar el mouse. La columna **Concepto** muestra cuántas compras vigentes cubre el pago ("1 compra", "3 compras") o "A cuenta"; los números de cada compra se ven en el detalle del pago. El ícono rojo junto al tipo de pago marca un pago con un cheque rechazado o anulado. Las acciones de cada fila (ver detalle, editar y anular) están juntas en la columna **Acción**; un pago anulado (solapa Anulados) muestra el importe tachado, sin etiqueta porque la solapa ya lo dice, y no deja editarlo ni anularlo.
+  Solapas **Vigentes** y **Anulados** debajo del título: al entrar se ven los vigentes, y la solapa elegida se combina con los filtros. Filtros: **Proveedor** (un número busca por puesto; un texto, por nombre), **Concepto** (Compras: cubre al menos una compra vigente; A cuenta: no cubre ninguna), **Tipo de pago**, **Importe mín./máx.** y **Fecha desde/hasta** (fecha del pago). El listado se ordena del pago más nuevo al más viejo.
 - `/purchase-payment/create` — Formulario único. Las rutas anteriores (`/purchase-payment/create/purchase` y `/purchase-payment/create/on-account`) llevan acá.
 - `/purchase-payment/edit/:id` — Edición de la fecha, las compras que cubre y el importe.
 - `/purchase-payment/detail/:id` — Detalle: proveedor (nombre y puesto), datos del pago, las compras que cubre (con enlace a cada una y lo aplicado) y lo que quedó a cuenta, el aviso de pago anulado o de cheque rechazado o anulado si corresponde, y la lista de cheques (de los emitidos, también lo que se usó de cada uno en el pago).
@@ -75,7 +83,7 @@ Al rechazar un cheque de cliente endosado (ver `cheques-clientes.md`), o registr
 ## Endpoints involucrados
 - `GET /api/purchase-payment/` — Listado, del más nuevo al más viejo, con filtros opcionales `compra_id` (pagos que cubren esa compra), `supplier_id`, `supplier` (puesto o nombre), `kind` (`COMPRA` o `A_CUENTA`), `payment_type_id`, `amount_min`, `amount_max`, `date_from`, `date_to` y `estado` (`VIGENTE` o `ANULADO`). Sin `estado` se listan todos.
 - `POST /api/purchase-payment/` — Alta. `proveedor` obligatorio; `compras` opcional (`[{compra, importe}]`, lo aplicado a cada compra; sin compras el pago es a cuenta); `cheque_ids` (cheques de clientes) u `own_check_ids` (cheques emitidos) según el tipo de pago; con otro tipo, `importe_abonado`.
-- `GET /api/purchase-payment/:id/` — Detalle, con `proveedor` (`id`, `nombre`, `puesto`), `compras` (`[{id, fecha, importe, importe_aplicado}]`, de la más vieja a la más nueva), `importe_a_cuenta`, `estado_pago`, `fecha_anulacion`, `cheques` y `cheques_propios` (cada uno con `numero`, `banco`, `importe` y `estado`; en un pago anulado, `LIBERADO` para los que quedaron libres).
+- `GET /api/purchase-payment/:id/` — Detalle, con `proveedor` (`id`, `nombre`, `puesto`), `compras` (`[{id, fecha, importe, importe_aplicado, estado_compra}]`, de la más vieja a la más nueva, también las anuladas como registro), `importe_a_cuenta` (lo que no se aplica a ninguna compra vigente), `estado_pago`, `fecha_anulacion`, `cheques` y `cheques_propios` (cada uno con `numero`, `banco`, `importe` y `estado`; en un pago anulado, `LIBERADO` para los que quedaron libres).
 - `PUT /api/purchase-payment/:id/` — Editar: `fecha_pago`; `compras` (reemplaza las que cubre; si no se manda, se conservan); `importe_abonado` (solo en pagos sin cheques).
 - `POST /api/purchase-payment/:id/cancel/` — **Anula** el pago (borrado lógico) y devuelve el pago con `estado_pago: ANULADO`. El pago no se elimina: `DELETE` no está disponible.
 
@@ -84,7 +92,7 @@ Al rechazar un cheque de cliente endosado (ver `cheques-clientes.md`), o registr
 - La misma migración corrigió los pagos con cheques de clientes ya rechazados antes de este cambio: les bajó el importe en lo que valían esos cheques (la deuda ya se le había devuelto al proveedor al rechazarlos, pero el pago seguía con el importe original y su compra figuraba como pagada).
 - Los cheques de clientes y los emitidos funcionan igual. Cada cheque se usa entero en un solo pago vigente, que lo indica `cheque.pago_compra` o `cheque_propio.pago_compra`. Al anular el pago esa columna se vacía y el cheque queda libre; si el cheque ya estaba rechazado o anulado, sigue vinculado al pago.
 - El estado y el saldo de una compra se calculan con lo que los pagos le aplicaron, no con el importe entero de cada pago. Lo que queda a cuenta no cambia el estado de ninguna compra.
-- Una compra cubierta por un pago, vigente o anulado, no se puede eliminar: el pago la conserva como registro. Para eliminarla, primero se edita el pago vigente y se destilda la compra (ver `compras.md`).
+- Una compra no se elimina: se anula (DEV-159). La fila de `imputacion_pago` se conserva como registro, pero lo aplicado a una compra anulada no cuenta como aplicado: es parte de lo que el pago tiene a cuenta (`current_purchase_applications` en `pago_compra/service.py`). Al editar el pago, solo se reemplazan las imputaciones a compras vigentes.
 - El historial de cheques de cada pago está en `pago_compra_cheque` (de clientes) y `pago_compra_cheque_propio` (emitidos), con el importe que valía cada cheque al pagar. No se borra al anular el pago: así el pago anulado sigue mostrando sus cheques. Un cheque que figura en ese historial no se puede eliminar.
 - El estado del pago está en `pago_compra.estado_pago` (`VIGENTE` o `ANULADO`) y la fecha en `fecha_anulacion`. Un pago anulado conserva sus filas de `imputacion_pago` y del historial de cheques como registro; lo pagado de cada compra cuenta solo los pagos vigentes.
 - La lógica de bajar un pago y desaplicarlo de sus compras está en `reduce_payment_amount` (`pago_compra/service.py`), que usan el rechazo de cheques de clientes, el rechazo de cheques emitidos y la anulación de cheques emitidos.
