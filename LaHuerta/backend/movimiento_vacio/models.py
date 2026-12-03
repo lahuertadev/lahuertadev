@@ -9,7 +9,7 @@ class MovimientoVacio(models.Model):
     Vale de vacíos de un proveedor.
     CARGA suma su importe a la cuenta corriente del proveedor; DEVOLUCION lo resta.
     '''
-    proveedor = models.ForeignKey(Proveedor, on_delete=models.CASCADE)
+    proveedor = models.ForeignKey(Proveedor, on_delete=models.PROTECT)
     fecha = models.DateField()
     tipo = models.CharField(max_length=10, choices=EmptyMovementType.choices)
     nro_comprobante = models.CharField(max_length=30, null=True, blank=True)
