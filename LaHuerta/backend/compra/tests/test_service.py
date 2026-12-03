@@ -3,9 +3,14 @@ from decimal import Decimal
 
 from compra.service import BuyService
 from compra.interfaces import IBuyRepository
-from compra.exceptions import BuyNotFoundException, BuySupplierChangeBlockedException, BuyWithPaymentsException
+from compra.exceptions import (
+    BuyCancelBlockedException,
+    BuyEditBlockedException,
+    BuyNotFoundException,
+    BuySupplierChangeBlockedException,
+)
 from compra_producto.interfaces import IBuyProductRepository
-from core.tests.mocks import mock_purchase, mock_purchase_payment, mock_supplier
+from core.tests.mocks import mock_purchase, mock_supplier
 from proveedor.interfaces import ISupplierRepository
 
 
@@ -64,6 +69,12 @@ class TestCalculateOutstandingBalance:
         buy = mock_purchase(importe=Decimal('1000.00'), senia=Decimal('250.00'), total_payments=Decimal('0'))
         assert BuyService.calculate_outstanding_balance(buy) == Decimal('750.00')
 
+    def test_compra_anulada_no_tiene_saldo(self):
+        buy = mock_purchase(
+            importe=Decimal('1000.00'), senia=Decimal('0'), total_payments=Decimal('300.00'), estado_compra='ANULADA',
+        )
+        assert BuyService.calculate_outstanding_balance(buy) == Decimal('0')
+
 
 # ── Fake repos ─────────────────────────────────────────────────────────────────
 
@@ -72,7 +83,7 @@ class FakeBuyRepo(IBuyRepository):
         self._items = {}
         self._next_id = 1
         self._saved = []
-        self._deleted = []
+        self._updated = []
 
     def get_all(self, proveedor_id=None, fecha_desde=None, fecha_hasta=None, importe_min=None, importe_max=None, supplier=None, payment_status=None):
         return list(self._items.values())
@@ -92,12 +103,11 @@ class FakeBuyRepo(IBuyRepository):
         self._saved.append(buy)
         return buy
 
-    def delete(self, buy):
-        self._items.pop(buy.id, None)
-        self._deleted.append(buy)
-
-    def get_applied_payments(self, buy):
-        return getattr(self, '_payments', {}).get(buy.id, [])
+    def update(self, buy, data):
+        for field, value in data.items():
+            setattr(buy, field, value)
+        self._updated.append((buy, data))
+        return buy
 
 
 class FakeBuyProductRepo(IBuyProductRepository):
@@ -302,90 +312,84 @@ class TestUpdateBuy:
         assert len(service.supplier_repository.updated) == calls_before
 
 
-# ── Tests: delete_buy ──────────────────────────────────────────────────────────
+# ── Tests: cancel_buy ──────────────────────────────────────────────────────────
 
 @pytest.mark.django_db
-class TestDeleteBuy:
+class TestCancelBuy:
 
-    def test_delete_not_found_lanza_excepcion(self):
+    def _create_buy(self, service, balance='800.00', amount='1000.00', sign='200.00'):
+        return service.buy_repository.create(
+            proveedor=mock_supplier(cuenta_corriente=Decimal(balance)), fecha='2024-01-01',
+            importe=Decimal(amount), senia=Decimal(sign),
+        )
+
+    def test_not_found_lanza_excepcion(self):
         service = _make_service()
 
         with pytest.raises(BuyNotFoundException):
-            service.delete_buy(999)
+            service.cancel_buy(999, 'Se cargó dos veces')
 
-    def test_delete_revierte_deuda_neta_del_proveedor(self):
+    def test_descuenta_la_deuda_neta_de_la_cuenta_corriente(self):
         service = _make_service()
-        supplier = mock_supplier(cuenta_corriente=Decimal('800.00'))
-        compra = service.buy_repository.create(
-            proveedor=supplier, fecha='2024-01-01',
-            importe=Decimal('1000.00'), senia=Decimal('200.00'),
-        )
+        buy = self._create_buy(service)
 
-        service.delete_buy(compra.id)
+        service.cancel_buy(buy.id, 'Se cargó dos veces')
 
-        # deuda neta = $1000 - $200 = $800 → CC vuelve a $0
-        assert supplier.cuenta_corriente == Decimal('0')
+        # deuda neta = $1000 - $200 de seña = $800 → la CC vuelve a $0
+        assert buy.proveedor.cuenta_corriente == Decimal('0')
+        assert service.supplier_repository.updated == [Decimal('0')]
 
-    def test_delete_elimina_la_compra(self):
+    def test_con_pagos_la_cuenta_corriente_queda_a_favor(self):
+        # Compra de $500.000 con un pago vigente de $300.000: la CC era $200.000 y queda en -$300.000,
+        # lo que el proveedor tiene a favor de La Huerta (el pago no se toca).
         service = _make_service()
-        compra = service.buy_repository.create(
-            proveedor=mock_supplier(), fecha='2024-01-01',
-            importe=Decimal('500.00'), senia=Decimal('0'),
-        )
-        buy_id = compra.id
+        buy = self._create_buy(service, balance='200000.00', amount='500000.00', sign='0')
 
-        service.delete_buy(buy_id)
+        service.cancel_buy(buy.id, 'La operación se cayó')
 
-        assert service.buy_repository.get_by_id(buy_id) is None
+        assert buy.proveedor.cuenta_corriente == Decimal('-300000.00')
 
-
-    def _buy_with_payments(self, service, *payments):
-        buy = service.buy_repository.create(
-            proveedor=mock_supplier(cuenta_corriente=Decimal('500.00')), fecha='2024-01-01',
-            importe=Decimal('500.00'), senia=Decimal('0'),
-        )
-        service.buy_repository._payments = {buy.id: list(payments)}
-        return buy
-
-    def test_con_un_pago_vigente_no_se_elimina_y_pide_destildarla(self):
+    def test_marca_la_compra_anulada_con_fecha_y_motivo(self):
         service = _make_service()
-        buy = self._buy_with_payments(service, mock_purchase_payment(id=12, estado_pago='VIGENTE'))
+        buy = self._create_buy(service)
 
-        with pytest.raises(BuyWithPaymentsException) as error:
-            service.delete_buy(buy.id)
+        result = service.cancel_buy(buy.id, 'Se cargó dos veces')
 
-        assert str(error.value) == (
-            'No se puede eliminar la compra porque la cubre el pago N° 00000012. '
-            'Editá el pago y destildá la compra para poder eliminarla.'
-        )
+        assert result is buy
+        assert buy.estado_compra == 'ANULADA'
+        assert buy.fecha_anulacion is not None
+        assert buy.motivo_anulacion == 'Se cargó dos veces'
+
+    def test_no_elimina_la_compra(self):
+        service = _make_service()
+        buy = self._create_buy(service)
+
+        service.cancel_buy(buy.id, 'Se cargó dos veces')
+
         assert service.buy_repository.get_by_id(buy.id) is buy
-        assert buy.proveedor.cuenta_corriente == Decimal('500.00')
 
-    def test_con_un_pago_anulado_no_se_elimina_porque_lo_conserva(self):
+    def test_anular_dos_veces_lanza_excepcion_y_no_toca_la_cuenta_corriente(self):
         service = _make_service()
-        buy = self._buy_with_payments(service, mock_purchase_payment(id=7, estado_pago='ANULADO'))
+        buy = self._create_buy(service)
+        service.cancel_buy(buy.id, 'Se cargó dos veces')
 
-        with pytest.raises(BuyWithPaymentsException) as error:
-            service.delete_buy(buy.id)
+        with pytest.raises(BuyCancelBlockedException) as error:
+            service.cancel_buy(buy.id, 'Otra vez')
 
-        assert str(error.value) == 'No se puede eliminar la compra porque el pago anulado N° 00000007 la conserva como registro.'
+        assert str(error.value) == 'La compra ya está anulada.'
+        assert buy.proveedor.cuenta_corriente == Decimal('0')
+        assert buy.motivo_anulacion == 'Se cargó dos veces'
 
-    def test_con_pagos_vigentes_y_anulados_los_nombra_a_todos(self):
+    def test_no_se_puede_editar_una_compra_anulada(self):
         service = _make_service()
-        buy = self._buy_with_payments(
-            service,
-            mock_purchase_payment(id=3, estado_pago='ANULADO'),
-            mock_purchase_payment(id=5, estado_pago='VIGENTE'),
-            mock_purchase_payment(id=9, estado_pago='VIGENTE'),
-        )
+        buy = self._create_buy(service)
+        service.cancel_buy(buy.id, 'Se cargó dos veces')
 
-        with pytest.raises(BuyWithPaymentsException) as error:
-            service.delete_buy(buy.id)
+        with pytest.raises(BuyEditBlockedException) as error:
+            service.update_buy(buy.id, {'fecha': '2024-03-01'})
 
-        assert str(error.value) == (
-            'No se puede eliminar la compra porque la cubren los pagos N° 00000005 y N° 00000009, '
-            'y el pago anulado N° 00000003 la conserva como registro.'
-        )
+        assert str(error.value) == 'No se puede editar una compra anulada.'
+        assert buy.fecha == '2024-01-01'
 
 
 # ── Tests: create_bulk_buys ────────────────────────────────────────────────────
