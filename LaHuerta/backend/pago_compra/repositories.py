@@ -1,5 +1,6 @@
 from django.db.models import Q
 from .models import PagoCompra, ImputacionPago, PagoCompraCheque, PagoCompraChequePropio
+from compra.constants import BuyState
 from .constants import PAYMENT_KIND_PURCHASE, PAYMENT_KIND_ON_ACCOUNT
 from .interfaces import IPurchasePaymentRepository
 
@@ -31,9 +32,9 @@ class PurchasePaymentRepository(IPurchasePaymentRepository):
         if supplier:
             qs = qs.filter(self._supplier_search(supplier))
         if kind == PAYMENT_KIND_PURCHASE:
-            qs = qs.filter(purchase_applications__isnull=False)
+            qs = qs.filter(purchase_applications__compra__estado_compra=BuyState.VIGENTE)
         elif kind == PAYMENT_KIND_ON_ACCOUNT:
-            qs = qs.filter(purchase_applications__isnull=True)
+            qs = qs.exclude(purchase_applications__compra__estado_compra=BuyState.VIGENTE)
         if payment_type_id:
             qs = qs.filter(tipo_pago_id=payment_type_id)
         if amount_min is not None:
@@ -78,16 +79,21 @@ class PurchasePaymentRepository(IPurchasePaymentRepository):
         return PagoCompraChequePropio.objects.create(pago_compra=payment, cheque_propio=own_check, importe=amount)
 
     def replace_purchase_applications(self, payment, applications):
-        '''Reemplaza las compras que cubre el pago. applications: pares (compra, importe aplicado).'''
-        payment.purchase_applications.all().delete()
+        '''
+        Reemplaza las compras vigentes que cubre el pago. applications: pares (compra, importe aplicado).
+        Las imputaciones a compras anuladas se conservan como registro.
+        '''
+        payment.purchase_applications.filter(compra__estado_compra=BuyState.VIGENTE).delete()
         ImputacionPago.objects.bulk_create([
             ImputacionPago(pago_compra=payment, compra=buy, importe=amount)
             for buy, amount in applications
         ])
+        getattr(payment, '_prefetched_objects_cache', {}).pop('purchase_applications', None)
 
     def get_purchase_applications_newest_first(self, payment):
         return (
             payment.purchase_applications
+            .filter(compra__estado_compra=BuyState.VIGENTE)
             .select_related('compra')
             .order_by('-compra__fecha', '-compra__id')
         )

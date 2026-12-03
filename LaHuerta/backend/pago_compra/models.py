@@ -27,7 +27,8 @@ class ImputacionPago(models.Model):
     Imputación de un pago a proveedor a una compra: cuánto del pago cubre esa compra.
     Lo que el pago no imputa a ninguna compra queda a cuenta y no tiene fila acá: es
     importe_abonado menos la suma de sus imputaciones.
-    Si se elimina la compra, el pago se conserva y lo imputado pasa a quedar a cuenta.
+    Si se anula la compra, la imputación se conserva como registro y lo imputado pasa a
+    quedar a cuenta (ver current_purchase_applications en service.py).
     '''
     pago_compra = models.ForeignKey(PagoCompra, on_delete=models.CASCADE, related_name='purchase_applications')
     compra = models.ForeignKey(Compra, on_delete=models.CASCADE, related_name='payment_applications')
