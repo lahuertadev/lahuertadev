@@ -319,6 +319,9 @@ def mock_purchase(**overrides):
         'fecha': DEFAULT_DATE,
         'importe': Decimal('1000.00'),
         'senia': Decimal('0.00'),
+        'estado_compra': 'VIGENTE',
+        'fecha_anulacion': None,
+        'motivo_anulacion': None,
         'proveedor': _related(overrides, 'proveedor', mock_supplier),
     }
     return _build(Compra, data, overrides, annotations=('total_payments',))

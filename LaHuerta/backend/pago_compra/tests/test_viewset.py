@@ -17,6 +17,7 @@ from pago_compra.exceptions import (
     PaymentExceedsBalanceException,
     PaymentEditBlockedException,
     PaymentApplicationsExceedAmountException,
+    PaymentCancelledPurchaseException,
 )
 from cheque.exceptions import CheckNotFoundException, CheckAlreadyEndorsedException, CheckInvalidStateException
 from core.tests.factories import make_payment_type, make_purchase, make_purchase_payment, make_supplier
@@ -395,8 +396,8 @@ def test_retrieve_pago_de_varias_compras_las_ordena_y_calcula_lo_que_queda_a_cue
     response = vs.retrieve(Request(factory.get(f'/purchase-payment/{payment.id}/'), parsers=[JSONParser()]), pk=payment.id)
 
     assert response.data['compras'] == [
-        {'id': older.id, 'fecha': datetime.date(2026, 1, 5), 'importe': Decimal('800.00'), 'importe_aplicado': Decimal('800.00')},
-        {'id': newer.id, 'fecha': datetime.date(2026, 2, 5), 'importe': Decimal('900.00'), 'importe_aplicado': Decimal('900.00')},
+        {'id': older.id, 'fecha': datetime.date(2026, 1, 5), 'importe': Decimal('800.00'), 'importe_aplicado': Decimal('800.00'), 'estado_compra': 'VIGENTE'},
+        {'id': newer.id, 'fecha': datetime.date(2026, 2, 5), 'importe': Decimal('900.00'), 'importe_aplicado': Decimal('900.00'), 'estado_compra': 'VIGENTE'},
     ]
     assert response.data['importe_a_cuenta'] == Decimal('300.00')
 
@@ -427,6 +428,7 @@ def test_list_filtra_por_proveedor(factory, db_setup):
     (OwnCheckNotAvailableException, 'El cheque N° 885 ya se usó en el pago N° 00000120.'),
     (OwnCheckNotAvailableException, 'El cheque N° 885 está anulado: solo se pueden usar cheques emitidos.'),
     (PaymentApplicationsExceedAmountException, 'Lo aplicado a las compras (2000.00) supera el importe del pago (1500.00).'),
+    (PaymentCancelledPurchaseException, 'La compra N° 00000001 está anulada: no se le puede aplicar el pago.'),
 ])
 def test_create_reglas_de_proveedor_retornan_400(factory, db_setup, exception, message):
     class ServiceRaises:
@@ -552,6 +554,7 @@ def test_update_not_found(factory):
     (PaymentApplicationsExceedAmountException, 'Lo aplicado a las compras (9999.00) supera el importe del pago (100.00).'),
     (PaymentSupplierMismatchException, 'La compra N° 00000001 no corresponde al proveedor del pago.'),
     (PaymentEditBlockedException, 'No se puede cambiar el importe de un pago con cheques: sale de los cheques.'),
+    (PaymentCancelledPurchaseException, 'La compra N° 00000001 está anulada: no se le puede aplicar el pago.'),
 ])
 def test_update_reglas_de_negocio_retornan_400(factory, exception, message):
     class ServiceRaises:
