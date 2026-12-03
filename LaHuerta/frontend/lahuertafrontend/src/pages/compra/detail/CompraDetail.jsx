@@ -6,34 +6,40 @@ import { buyUrl } from '../../../constants/urls';
 import { HOME, PROVEEDORES } from '../../../constants/breadcrumbs';
 import { formatCurrency } from '../../../utils/currency';
 import { formatDate } from '../../../utils/date';
+import { extractErrorMessage } from '../../../utils/errors';
 import AlertDialog from '../../../components/DialogAlert';
-import Toast from '../../../components/Toast';
 import { useToast } from '../../../context/ToastContext';
-import DeleteBuyMessage from '../shared/DeleteBuyMessage';
+import CancelBuyMessage from '../shared/CancelBuyMessage';
 import BackButton from '../../../components/BackButton';
+import PageHeader from '../../../components/PageHeader';
 import DeleteButton from '../../../components/DeleteButton';
 import EditButton from '../../../components/EditButton';
+import ReasonField from '../../../components/ReasonField';
+import StatusBadge from '../../../components/StatusBadge';
 import BusinessIcon from '@mui/icons-material/BusinessOutlined';
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLongOutlined';
 import ShoppingCartIcon from '@mui/icons-material/ShoppingCartOutlined';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import PaymentsIcon from '@mui/icons-material/PaymentsOutlined';
+import BlockIcon from '@mui/icons-material/Block';
 import { CancelledBadge, FallenCheckBadge } from '../../pago_compra/shared/OnAccountBadge';
 import { isCancelledPayment, hasFallenCheck } from '../../../constants/purchasePaymentTypes';
 import { BADGE_COLORS } from '../../../constants/badgeColors';
 import Badge from '../../../components/Badge';
 import { PAYMENT_STATUS_CONFIG } from '../../../constants/grid/Compra';
+import { CANCEL_BUY_REASON, isCancelledBuy } from '../../../constants/buy';
 
 
 const labelCls = 'block text-[0.6875rem] font-bold text-on-surface-muted uppercase tracking-wider mb-1.5';
 
-const SectionCard = ({ icon, title, children, cols = 3 }) => (
+// danger: la sección de la anulación, con el ícono y el borde en rojo.
+const SectionCard = ({ icon, title, children, cols = 3, danger = false }) => (
   <section className="space-y-3">
     <div className="flex items-center gap-2 px-1">
-      <span className="text-blue-lahuerta">{icon}</span>
+      <span className={danger ? 'text-red-500' : 'text-blue-lahuerta'}>{icon}</span>
       <h2 className="text-base font-semibold text-on-surface">{title}</h2>
     </div>
-    <div className={`bg-surface-card p-6 rounded-xl shadow-sm border border-border-subtle grid grid-cols-1 md:grid-cols-${cols} gap-6`}>
+    <div className={`bg-surface-card p-6 rounded-xl shadow-sm border ${danger ? 'border-red-500/40' : 'border-border-subtle'} grid grid-cols-1 md:grid-cols-${cols} gap-6`}>
       {children}
     </div>
   </section>
@@ -54,20 +60,25 @@ const CompraDetail = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const [toast, setToast] = useState({ open: false, message: '' });
+  const [reason, setReason] = useState('');
   const { showToast } = useToast();
 
-  // Si un pago cubre la compra, el backend no la deja eliminar y explica por qué.
-  const handleDelete = async () => {
+  const closeConfirm = () => {
+    setConfirmOpen(false);
+    setReason('');
+  };
+
+  // Anular (borrado lógico, DEV-159): la compra queda como registro con estado Anulada y el motivo.
+  const handleCancel = async () => {
     try {
-      await axios.delete(`${buyUrl}${id}/`);
-      showToast('La compra se eliminó correctamente.');
-      navigate('/buy');
+      const response = await axios.post(`${buyUrl}${id}/cancel/`, { motivo: reason.trim() });
+      setCompra(response.data);
+      showToast('La compra se anuló correctamente.');
     } catch (err) {
-      console.error('Error eliminando la compra:', err);
-      setToast({ open: true, message: err?.response?.data?.detail || 'Error al eliminar la compra.' });
+      console.error('Error anulando la compra:', err);
+      showToast(extractErrorMessage(err, 'No se pudo anular la compra.'), { variant: 'error' });
     } finally {
-      setConfirmOpen(false);
+      closeConfirm();
     }
   };
 
@@ -111,23 +122,36 @@ const CompraDetail = () => {
 
   const statusCfg = PAYMENT_STATUS_CONFIG[compra.payment_status] || { label: compra.payment_status || '—', ...BADGE_COLORS.gray };
   const number = String(compra.id).padStart(8, '0');
+  const cancelled = isCancelledBuy(compra);
 
   return (
     <div className="w-full max-w-7xl mx-auto space-y-8 pb-12">
 
-      {/* Breadcrumbs + Volver */}
-      <div className="flex items-center justify-between gap-4 pb-4 border-b border-border-subtle">
-        <nav className="flex items-center flex-wrap gap-2 text-sm font-medium text-on-surface-muted">
-          <span className="whitespace-nowrap hover:text-accent cursor-pointer transition-colors" onClick={() => navigate(HOME.path)}>{HOME.label}</span>
-          <span className="text-xs">›</span>
-          <span className="whitespace-nowrap hover:text-accent cursor-pointer transition-colors" onClick={() => navigate(PROVEEDORES.path)}>{PROVEEDORES.label}</span>
-          <span className="text-xs">›</span>
-          <span className="whitespace-nowrap hover:text-accent cursor-pointer transition-colors" onClick={() => navigate('/buy')}>Compras</span>
-          <span className="text-xs">›</span>
-          <span className="text-on-surface font-semibold">N° {number}</span>
-        </nav>
-        <BackButton onClick={() => navigate('/buy')} className="shrink-0 px-5 py-2.5 text-sm" />
-      </div>
+      <PageHeader
+        breadcrumbs={[
+          { label: HOME.label, path: HOME.path },
+          { label: PROVEEDORES.label, path: PROVEEDORES.path },
+          { label: 'Compras', path: '/buy' },
+          { label: `N° ${number}` },
+        ]}
+        onBack={() => navigate('/buy')}
+      />
+
+      {/* Anulación (solo si está anulada): lo primero que se ve de una compra anulada, con la fecha y el motivo. */}
+      {cancelled && (
+        <SectionCard icon={<BlockIcon sx={{ fontSize: 20 }} />} title="Anulación" danger>
+          <div className="flex flex-col gap-1">
+            <span className={labelCls}>Estado</span>
+            <StatusBadge tone="danger" label="Compra anulada" />
+          </div>
+          <Field label="Fecha de anulación" value={compra.fecha_anulacion && formatDate(compra.fecha_anulacion)} />
+          <Field label="Motivo" value={compra.motivo_anulacion} />
+          <p className="md:col-span-3 text-sm text-on-surface-muted">
+            Queda como registro: no cuenta para la cuenta corriente del proveedor, y lo que le aplicaban sus pagos
+            vigentes quedó a cuenta.
+          </p>
+        </SectionCard>
+      )}
 
       {/* 1. Datos generales */}
       <SectionCard icon={<BusinessIcon sx={{ fontSize: 20 }} />} title="Datos de la Compra">
@@ -214,23 +238,35 @@ const CompraDetail = () => {
         )}
       </SectionCard>
 
-      {/* Action Bar: en mobile también se puede eliminar (no hay columna de acciones en el listado). */}
+      {/* Acciones: en desktop abajo a la derecha (Volver va arriba, en PageHeader; Anular está en el listado);
+          en mobile a lo ancho, con Anular y Editar arriba y Volver abajo de todo. Una compra anulada no se
+          edita ni se vuelve a anular. */}
       <div className="flex flex-col-reverse gap-3 pt-6 border-t border-border-subtle sm:flex-row sm:items-center sm:justify-end sm:gap-4">
-        {isMobile && (
-          <DeleteButton onClick={() => setConfirmOpen(true)} />
+        <div className="sm:hidden">
+          <BackButton onClick={() => navigate('/buy')} className="w-full px-6 py-2.5 text-sm" />
+        </div>
+        {!cancelled && isMobile && (
+          <DeleteButton onClick={() => setConfirmOpen(true)} label="Anular" icon={BlockIcon} />
         )}
-        <EditButton onClick={() => navigate(`/buy/edit/${id}`)} label="Editar compra" />
+        {!cancelled && (
+          <EditButton onClick={() => navigate(`/buy/edit/${id}`)} label="Editar compra" />
+        )}
       </div>
 
       <AlertDialog
         open={confirmOpen}
-        title="Eliminar compra"
-        message={<DeleteBuyMessage buy={compra} />}
-        confirmLabel="Eliminar compra"
-        onConfirm={handleDelete}
-        onCancel={() => setConfirmOpen(false)}
+        title="Anular compra"
+        message={(
+          <>
+            <CancelBuyMessage buy={compra} />
+            <ReasonField value={reason} onChange={setReason} {...CANCEL_BUY_REASON} />
+          </>
+        )}
+        confirmLabel={<><BlockIcon sx={{ fontSize: 16 }} /> Anular compra</>}
+        confirmDisabled={!reason.trim()}
+        onConfirm={handleCancel}
+        onCancel={closeConfirm}
       />
-      <Toast open={toast.open} message={toast.message} onClose={() => setToast({ open: false, message: '' })} duration={8000} />
 
     </div>
   );

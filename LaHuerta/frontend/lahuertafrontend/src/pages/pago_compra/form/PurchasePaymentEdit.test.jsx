@@ -63,6 +63,43 @@ describe('editableBuys', () => {
       { id: 13, fecha: '2026-10-25', importe: '2000.00', available: '2000.00' },
     ]);
   });
+
+  test('no ofrece la compra anulada que el pago cubría: lo que le aplicaba está a cuenta', () => {
+    const payment = {
+      ...PAYMENT,
+      compras: [{ id: 11, fecha: '2026-10-20', importe: '3000.00', importe_aplicado: '3000.00', estado_compra: 'ANULADA' }],
+    };
+
+    // El backend no lista las compras anuladas entre las del proveedor.
+    expect(editableBuys(SUPPLIER_BUYS, payment).map((buy) => buy.id)).toEqual([12, 13]);
+    expect(editableBuys(SUPPLIER_BUYS, payment)[0].available).toBe('7000.00');
+  });
+});
+
+test('una compra anulada del pago no queda tildada ni se manda al guardar', async () => {
+  const payment = {
+    ...PAYMENT,
+    compras: [
+      { id: 11, fecha: '2026-10-20', importe: '1000.00', importe_aplicado: '1000.00', estado_compra: 'ANULADA' },
+      ...PAYMENT.compras,
+    ],
+    importe_abonado: '4000.00',
+    importe_a_cuenta: '1000.00',
+  };
+  mockGet(payment);
+  axios.put.mockResolvedValue({ data: payment });
+  renderEdit();
+  await screen.findByText('Ricardo — Puesto 27');
+
+  expect(screen.queryByRole('checkbox', { name: 'Compra N° 00000011' })).toBeNull();
+  fireEvent.change(field('payment-date'), { target: { value: '2026-10-30' } });
+  fireEvent.click(saveButton());
+
+  await waitFor(() => expect(axios.put).toHaveBeenCalledWith(`${purchasePaymentUrl}5/`, {
+    importe_abonado: '4000.00',
+    fecha_pago: '2026-10-30',
+    compras: [{ compra: 12, importe: '3000.00' }],
+  }));
 });
 
 test('muestra el pago sin dejar cambiar proveedor ni medio de pago, con las compras que cubre', async () => {
