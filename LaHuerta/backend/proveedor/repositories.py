@@ -1,4 +1,7 @@
 from .models import Proveedor
+from compra.models import Compra
+from pago_compra.models import PagoCompra
+from movimiento_vacio.models import MovimientoVacio
 from .interfaces import ISupplierRepository
 from django.db.models import Q
 
@@ -40,3 +43,17 @@ class SupplierRepository(ISupplierRepository):
     def update_balance(self, supplier):
         supplier.save(update_fields=['cuenta_corriente'])
         return supplier
+
+    def get_related_records(self, supplier):
+        '''
+        Devuelve qué registros tiene el proveedor que impiden eliminarlo,
+        en el orden en que se muestran: compras, pagos y movimientos de vacíos.
+        '''
+        related_records = []
+        if Compra.objects.filter(proveedor=supplier).exists():
+            related_records.append('compras')
+        if PagoCompra.objects.filter(proveedor=supplier).exists():
+            related_records.append('pagos')
+        if MovimientoVacio.objects.filter(proveedor=supplier).exists():
+            related_records.append('movimientos de vacíos')
+        return related_records

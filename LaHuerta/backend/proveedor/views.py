@@ -14,7 +14,11 @@ from .serializers import (
     SupplierUpdateSerializer,
     SupplierQueryParamsSerializer,
 )
-from .exceptions import SupplierNotFoundException, SupplierNameAlreadyExistsException
+from .exceptions import (
+    SupplierNotFoundException,
+    SupplierNameAlreadyExistsException,
+    SupplierHasRelatedRecordsException,
+)
 import logging
 
 logger = logging.getLogger(__name__)
@@ -174,18 +178,29 @@ class SupplierViewSet(ViewSet):
 
     def destroy(self, request, pk=None):
         '''
-        Elimina un proveedor.
+        Elimina un proveedor. Bloquea la eliminación si tiene compras, pagos
+        o movimientos de vacíos, para no perder ese historial.
         '''
         try:
             supplier = self.supplier_repository.get_supplier_by_id(pk)
             if not supplier:
                 raise SupplierNotFoundException('Proveedor no encontrado.')
 
+            related_records = self.supplier_repository.get_related_records(supplier)
+            if related_records:
+                raise SupplierHasRelatedRecordsException(
+                    f'No se puede eliminar el proveedor {supplier.nombre} porque tiene '
+                    f'{self._join_records(related_records)}: eliminarlo borraría ese historial.'
+                )
+
             self.supplier_repository.delete_supplier(supplier)
             return Response(status=status.HTTP_204_NO_CONTENT)
 
         except SupplierNotFoundException as e:
             return Response({'detail': str(e)}, status=status.HTTP_404_NOT_FOUND)
+
+        except SupplierHasRelatedRecordsException as e:
+            return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
         except Exception:
             logger.exception("Error al eliminar proveedor pk=%s", pk)
@@ -197,6 +212,16 @@ class SupplierViewSet(ViewSet):
     # ------------------------------------------------------------------
     # Helpers
     # ------------------------------------------------------------------
+
+    @staticmethod
+    def _join_records(records):
+        '''
+        Une los registros como en una frase: "compras", "compras y pagos",
+        "compras, pagos y movimientos de vacíos".
+        '''
+        if len(records) == 1:
+            return records[0]
+        return f"{', '.join(records[:-1])} y {records[-1]}"
 
     def _save_supplier(self, supplier, validated_data):
         data = dict(validated_data)
