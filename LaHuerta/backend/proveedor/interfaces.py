@@ -26,3 +26,7 @@ class ISupplierRepository(ABC):
     @abstractmethod
     def update_balance(self, supplier):
         pass
+
+    @abstractmethod
+    def get_related_records(self, supplier):
+        pass

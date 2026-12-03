@@ -5,7 +5,7 @@ class Compra(models.Model):
     fecha = models.DateField(blank=False)
     importe = models.DecimalField(max_digits=10, decimal_places=2)
     senia = models.DecimalField(max_digits=10, decimal_places=2)
-    proveedor = models.ForeignKey(Proveedor, on_delete=models.CASCADE)
+    proveedor = models.ForeignKey(Proveedor, on_delete=models.PROTECT)
 
     def __str__(self):
         return f'{self.fecha} (Proveedor: {self.proveedor})'

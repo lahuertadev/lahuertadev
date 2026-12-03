@@ -1,10 +1,18 @@
 import pytest
 from decimal import Decimal
+from django.db.models import ProtectedError
 
 from contacto.models import Contacto
 from proveedor.models import Proveedor
 from proveedor.repositories import SupplierRepository
-from core.tests.factories import make_contact, make_market, make_supplier
+from core.tests.factories import (
+    make_contact,
+    make_empty_movement,
+    make_market,
+    make_purchase,
+    make_purchase_payment,
+    make_supplier,
+)
 
 
 @pytest.mark.django_db
@@ -179,6 +187,80 @@ class TestSupplierRepository:
         self.repository.delete_supplier(supplier)
 
         assert Contacto.objects.count() == 0
+
+    def test_delete_supplier_with_purchase_is_protected(self):
+        supplier = self._make_supplier()
+        make_purchase(proveedor=supplier)
+
+        with pytest.raises(ProtectedError):
+            self.repository.delete_supplier(supplier)
+
+        assert Proveedor.objects.filter(id=supplier.id).exists()
+
+    def test_delete_supplier_with_payment_is_protected(self):
+        supplier = self._make_supplier()
+        make_purchase_payment(proveedor=supplier, compra=None)
+
+        with pytest.raises(ProtectedError):
+            self.repository.delete_supplier(supplier)
+
+        assert Proveedor.objects.filter(id=supplier.id).exists()
+
+    def test_delete_supplier_with_empty_movement_is_protected(self):
+        supplier = self._make_supplier()
+        make_empty_movement(proveedor=supplier)
+
+        with pytest.raises(ProtectedError):
+            self.repository.delete_supplier(supplier)
+
+        assert Proveedor.objects.filter(id=supplier.id).exists()
+
+    # ------------------------- RELATED RECORDS -----------------
+    def test_get_related_records_without_records_returns_empty(self):
+        supplier = self._make_supplier()
+
+        assert self.repository.get_related_records(supplier) == []
+
+    def test_get_related_records_ignores_contacts(self):
+        supplier = self._make_supplier()
+        make_contact(proveedor=supplier, numero='1155551234')
+
+        assert self.repository.get_related_records(supplier) == []
+
+    def test_get_related_records_with_purchase(self):
+        supplier = self._make_supplier()
+        make_purchase(proveedor=supplier)
+
+        assert self.repository.get_related_records(supplier) == ['compras']
+
+    def test_get_related_records_with_payment(self):
+        supplier = self._make_supplier()
+        make_purchase_payment(proveedor=supplier, compra=None)
+
+        assert self.repository.get_related_records(supplier) == ['pagos']
+
+    def test_get_related_records_with_empty_movement(self):
+        supplier = self._make_supplier()
+        make_empty_movement(proveedor=supplier)
+
+        assert self.repository.get_related_records(supplier) == ['movimientos de vacíos']
+
+    def test_get_related_records_with_all_records(self):
+        supplier = self._make_supplier()
+        purchase = make_purchase(proveedor=supplier)
+        make_purchase_payment(proveedor=supplier, compra=purchase)
+        make_empty_movement(proveedor=supplier)
+
+        assert self.repository.get_related_records(supplier) == ['compras', 'pagos', 'movimientos de vacíos']
+
+    def test_get_related_records_ignores_other_suppliers(self):
+        supplier = self._make_supplier('Prov1')
+        other_supplier = self._make_supplier('Prov2', puesto=2)
+        purchase = make_purchase(proveedor=other_supplier)
+        make_purchase_payment(proveedor=other_supplier, compra=purchase)
+        make_empty_movement(proveedor=other_supplier)
+
+        assert self.repository.get_related_records(supplier) == []
 
     # ------------------------- CONTACTOS -----------------------
     def test_get_all_includes_contacts(self):

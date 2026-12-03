@@ -10,7 +10,7 @@ class PagoCompra(models.Model):
     Pago a un proveedor. Se aplica a una compra, a varias o a ninguna: lo que no se aplica
     a ninguna compra queda a cuenta del saldo del proveedor.
     '''
-    proveedor = models.ForeignKey(Proveedor, on_delete=models.CASCADE)
+    proveedor = models.ForeignKey(Proveedor, on_delete=models.PROTECT)
     importe_abonado = models.DecimalField(max_digits=10, decimal_places=2)
     estado_pago = models.CharField(max_length=8, choices=PaymentState.choices, default=PaymentState.VIGENTE)
     fecha_anulacion = models.DateField(null=True, blank=True)
