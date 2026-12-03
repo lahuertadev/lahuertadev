@@ -47,12 +47,14 @@ const openDeleteDialog = async () => {
   fireEvent.click(await screen.findByRole('button', { name: /Eliminar/ }));
 };
 
-test('el diálogo de eliminar nombra al proveedor y dice qué se borra con él', async () => {
+test('el diálogo de eliminar nombra al proveedor, dice qué se borra y cuándo no se puede eliminar', async () => {
   renderDetail();
   await openDeleteDialog();
 
   expect(screen.getByText(/Vas a eliminar al proveedor/)).toHaveTextContent('Vas a eliminar al proveedor Frutas Delta (Puesto 45). No se puede deshacer.');
-  expect(screen.getByText('Se eliminan sus compras y los pagos que le hiciste.')).toBeInTheDocument();
+  expect(screen.getByText('Se eliminan sus contactos.')).toBeInTheDocument();
+  expect(screen.getByText('No se puede eliminar si tiene compras, pagos o movimientos de vacíos.')).toBeInTheDocument();
+  expect(screen.queryByText(/Se eliminan sus compras/)).not.toBeInTheDocument();
 });
 
 test('al eliminar muestra el toast de éxito y vuelve al listado', async () => {
@@ -75,5 +77,17 @@ test('si falla la eliminación muestra el error del backend y se queda en el det
   fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
 
   await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith('Error al eliminar el proveedor.', { variant: 'error' }));
+  expect(mockNavigate).not.toHaveBeenCalledWith('/supplier');
+});
+
+test('si el proveedor tiene compras o pagos muestra el motivo del backend y se queda en el detalle', async () => {
+  const detail = 'No se puede eliminar el proveedor Frutas Delta porque tiene compras y pagos: eliminarlo borraría ese historial.';
+  axios.delete.mockRejectedValue({ response: { status: 400, data: { detail } } });
+  renderDetail();
+  await openDeleteDialog();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
+
+  await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith(detail, { variant: 'error' }));
   expect(mockNavigate).not.toHaveBeenCalledWith('/supplier');
 });

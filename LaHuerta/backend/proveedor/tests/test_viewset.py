@@ -25,6 +25,7 @@ class FakeSupplierRepo(ISupplierRepository):
     def __init__(self):
         self._items = {}
         self._next_id = 1
+        self._related_records = {}
 
     def _add(self, nombre='Prov', puesto=1, nave=None, contacts=None,
              cuenta_corriente=0, nombre_fantasia='Fantasia', mercado=None):
@@ -79,6 +80,9 @@ class FakeSupplierRepo(ISupplierRepository):
 
     def update_balance(self, supplier):
         return supplier
+
+    def get_related_records(self, supplier):
+        return self._related_records.get(supplier.id, [])
 
 
 @pytest.fixture
@@ -330,6 +334,28 @@ def test_destroy_success(factory, viewset):
 
     assert response.status_code == 204
     assert viewset.supplier_repository.get_supplier_by_id(supplier.id) is None
+
+
+@pytest.mark.parametrize('related_records, expected_records', [
+    (['compras'], 'compras'),
+    (['compras', 'pagos'], 'compras y pagos'),
+    (['compras', 'pagos', 'movimientos de vacíos'], 'compras, pagos y movimientos de vacíos'),
+])
+def test_destroy_with_related_records_returns_400(factory, viewset, related_records, expected_records):
+    repository = viewset.supplier_repository
+    supplier = repository._add(nombre='ConHistorial')
+    repository._related_records[supplier.id] = related_records
+
+    request = factory.delete(f'/supplier/{supplier.id}/')
+    drf_request = Request(request, parsers=[JSONParser()])
+    response = viewset.destroy(drf_request, pk=supplier.id)
+
+    assert response.status_code == 400
+    assert response.data['detail'] == (
+        f'No se puede eliminar el proveedor ConHistorial porque tiene {expected_records}: '
+        'eliminarlo borraría ese historial.'
+    )
+    assert repository.get_supplier_by_id(supplier.id) is not None
 
 
 @pytest.mark.django_db

@@ -161,6 +161,9 @@ class FakeSupplierRepo(ISupplierRepository):
     def update_balance(self, supplier):
         self.updated.append(supplier.cuenta_corriente)
 
+    def get_related_records(self, supplier):
+        return []
+
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
 
