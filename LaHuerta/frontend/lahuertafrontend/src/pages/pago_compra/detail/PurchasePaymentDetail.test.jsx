@@ -171,8 +171,8 @@ test('una compra anulada se muestra tachada con la etiqueta "Compra anulada" y s
   renderDetail();
 
   expect(await screen.findByText('Compra anulada')).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'N° 00000012' })).toHaveClass('line-through');
-  expect(screen.getByRole('button', { name: 'N° 00000013' })).not.toHaveClass('line-through');
+  // El número sigue siendo el link al detalle de la compra, sin tachar.
+  expect(screen.getByRole('button', { name: 'N° 00000012' })).not.toHaveClass('line-through');
   expect(screen.getByText('Quedó a cuenta')).toBeInTheDocument();
   expect(screen.getAllByText('$100.000,00').some((node) => node.classList.contains('line-through'))).toBe(true);
 });
