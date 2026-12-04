@@ -274,7 +274,7 @@ const BuyBlock = ({
                     }
                     options={saleTypes.map((st) => ({ name: st.descripcion, value: st.id }))}
                     onChange={(e) => updateItem(index, 'tipo_venta', e.target.value?.value ?? null)}
-                    placeholder="Opciones"
+                    placeholder="Elegir"
                   />
                 </div>
 
@@ -307,7 +307,7 @@ const BuyBlock = ({
                 <th className="border border-border-subtle px-2 py-2 text-center w-12">#</th>
                 <th className="border border-border-subtle px-2 py-2 text-center">Producto</th>
                 <th className="border border-border-subtle px-2 py-2 text-center w-28">Cantidad</th>
-                <th className="border border-border-subtle px-2 py-2 text-center w-32">Tipo venta</th>
+                <th className="border border-border-subtle px-2 py-2 text-center w-36">Tipo venta</th>
                 <th className="border border-border-subtle px-2 py-2 text-center w-32">Precio</th>
                 <th className="border border-border-subtle px-2 py-2 text-center w-28">Subtotal</th>
                 <th className="border border-border-subtle px-2 py-2 w-10"></th>
@@ -355,7 +355,7 @@ const BuyBlock = ({
                       }
                       options={saleTypes.map((st) => ({ name: st.descripcion, value: st.id }))}
                       onChange={(e) => updateItem(index, 'tipo_venta', e.target.value?.value ?? null)}
-                      placeholder="Opciones"
+                      placeholder="Elegir"
                     />
                   </td>
 
