@@ -26,7 +26,9 @@ const CancelBuyMessage = ({ buy }) => (
     summary={(
       <>
         Vas a anular la compra N° <strong>{formatBuyNumber(buy.id)}</strong> de <strong>{buy.proveedor?.nombre || '—'}</strong> por{' '}
-        <strong>{formatCurrency(buy.importe)}</strong>. No se borra: queda como registro, con estado Anulada y el motivo, y ya
+        <strong>{formatCurrency(buy.importe)}</strong>
+        {/* La seña explica por qué la deuda baja menos que el importe. */}
+        {parseFloat(buy.senia) > 0 && <> (con <strong>{formatCurrency(buy.senia)}</strong> de seña)</>}. Queda como registro y
         no se puede editar.
       </>
     )}

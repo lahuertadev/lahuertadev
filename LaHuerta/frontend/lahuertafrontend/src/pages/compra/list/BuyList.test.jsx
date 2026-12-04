@@ -56,6 +56,8 @@ test('anular desde el listado explica la anulación y pide el motivo', async () 
   const dialog = screen.getByRole('dialog');
   expect(within(dialog).getByText('Migogus')).toBeInTheDocument();
   expect(within(dialog).getByText(/La deuda con el proveedor baja \$\s?300\.000/)).toBeInTheDocument();
+  // Sin seña no se menciona.
+  expect(within(dialog).getByText(/Vas a anular la compra/)).not.toHaveTextContent(/seña/);
   expect(within(dialog).getByText(/El pago N° 00000009 deja de aplicarle \$\s?200\.000,00/)).toBeInTheDocument();
   expect(within(dialog).getByLabelText(/Motivo de la anulación/)).toBeInTheDocument();
   expect(within(dialog).getByRole('button', { name: 'Anular compra' })).toBeDisabled();

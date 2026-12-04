@@ -151,6 +151,7 @@ describe('Anular la compra (en el celular)', () => {
     expect(within(dialog).getByText('00000012')).toBeInTheDocument();
     expect(within(dialog).getByText('Ricardo')).toBeInTheDocument();
     expect(within(dialog).getByText(/La deuda con el proveedor baja \$\s?800/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Vas a anular la compra/)).toHaveTextContent(/\(con \$\s?200,00 de seña\)\. Queda como registro y no se puede editar\./);
     expect(within(dialog).getByRole('button', { name: /Anular compra/ })).toBeInTheDocument();
   });
 
