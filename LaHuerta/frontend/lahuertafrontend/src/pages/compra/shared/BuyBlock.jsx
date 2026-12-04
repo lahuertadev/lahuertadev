@@ -14,6 +14,7 @@ import CountUp from '../../../components/CountUp';
 import FieldWarning from '../../../components/FieldWarning';
 import RequiredMark from '../../../components/RequiredMark';
 import SupplierAutocomplete from '../../../components/SupplierAutocomplete';
+import ProductAutocomplete from '../../../components/ProductAutocomplete';
 import EmptiesNotice from './EmptiesNotice';
 import { EMPTY_ITEM, calculateItemSubtotal, calculateBlockTotals, getExistingBuyWarning } from './buyBlockUtils';
 import { getMainPhone } from '../../../utils/phone';
@@ -240,16 +241,15 @@ const BuyBlock = ({
                   )}
                 </div>
 
-                <BasicSelect
-                  label="Producto"
-                  name={`producto_${index}`}
-                  value={item.producto ? { name: item.producto.descripcion, value: item.producto.id } : null}
-                  options={getAvailableProducts(index).map((p) => ({ name: p.descripcion, value: p.id }))}
-                  onChange={(e) => {
-                    const productId = e.target.value?.value;
-                    handleProductSelect(index, products.find((p) => p.id === productId) || null);
-                  }}
-                />
+                <div>
+                  <label className={mobileLabelCls} htmlFor={`producto_${index}`}>Producto</label>
+                  <ProductAutocomplete
+                    id={`producto_${index}`}
+                    products={getAvailableProducts(index)}
+                    value={item.producto}
+                    onChange={(product) => handleProductSelect(index, product)}
+                  />
+                </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
@@ -322,14 +322,11 @@ const BuyBlock = ({
 
                   {/* Producto */}
                   <td className="border border-border-subtle px-2 py-1 align-middle" style={{ minWidth: 200 }}>
-                    <BasicSelect
-                      name={`producto_${index}`}
-                      value={item.producto ? { name: item.producto.descripcion, value: item.producto.id } : null}
-                      options={getAvailableProducts(index).map((p) => ({ name: p.descripcion, value: p.id }))}
-                      onChange={(e) => {
-                        const productId = e.target.value?.value;
-                        handleProductSelect(index, products.find((p) => p.id === productId) || null);
-                      }}
+                    <ProductAutocomplete
+                      id={`producto_${index}`}
+                      products={getAvailableProducts(index)}
+                      value={item.producto}
+                      onChange={(product) => handleProductSelect(index, product)}
                     />
                   </td>
 
