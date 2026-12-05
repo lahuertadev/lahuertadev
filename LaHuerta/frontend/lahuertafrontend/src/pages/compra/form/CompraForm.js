@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { useNavigate, useParams } from 'react-router-dom';
 import { buyUrl } from '../../../constants/urls';
+import { isCancelledBuy } from '../../../constants/buy';
 import { extractErrorMessage } from '../../../utils/errors';
 import { getTodayDate } from '../../../utils/date';
 import { useToast } from '../../../context/ToastContext';
@@ -11,6 +12,7 @@ import AlertDialog from '../../../components/DialogAlert';
 import BuyBlock from '../shared/BuyBlock';
 import BuyPageHeader from '../shared/BuyPageHeader';
 import FormActions from '../../../components/FormActions';
+import BackButton from '../../../components/BackButton';
 import useBuyOptions from '../shared/useBuyOptions';
 import useExistingBuySuppliers from '../shared/useExistingBuySuppliers';
 import { createEmptyBlock, validateBlock, getExistingBuyWarning, buildBuyPayload } from '../shared/buyBlockUtils';
@@ -31,6 +33,7 @@ const CompraForm = () => {
   const hasExistingBuy = Boolean(block.supplier) && existingSupplierIds.includes(block.supplier.id);
 
   const [saving, setSaving] = useState(false);
+  const [cancelled, setCancelled] = useState(false);
   const [errors, setErrors] = useState({});
   const [toast, setToast] = useState({ open: false, message: '' });
   const [warnings, setWarnings] = useState([]);
@@ -47,6 +50,12 @@ const CompraForm = () => {
       .get(`${buyUrl}${id}/`)
       .then((response) => {
         const buy = response.data;
+
+        // Una compra anulada queda como registro: no se edita (el backend también lo rechaza).
+        if (isCancelledBuy(buy)) {
+          setCancelled(true);
+          return;
+        }
 
         setFecha(buy.fecha);
 
@@ -127,6 +136,15 @@ const CompraForm = () => {
   const isFormComplete = Object.keys(validate()).length === 0;
 
   // ── Render ─────────────────────────────────────────────────────────
+  if (cancelled) {
+    return (
+      <div className="w-full max-w-5xl mx-auto space-y-4">
+        <p className="text-sm text-on-surface">Esta compra está anulada: queda como registro y no se puede editar.</p>
+        <BackButton onClick={() => navigate(`/buy/detail/${id}`)} className="px-5 py-2.5 text-sm" />
+      </div>
+    );
+  }
+
   return (
     <div className="container mx-auto py-6 px-4 sm:px-6 bg-surface-card rounded shadow-sm border border-border-subtle w-full max-w-7xl">
       <Toast

@@ -155,8 +155,26 @@ test('un pago de varias compras lista cada una con lo aplicado y lo que queda a 
   expect(screen.getByRole('button', { name: 'N° 00000012' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'N° 00000013' })).toBeInTheDocument();
   expect(screen.getAllByText('Aplicado en este pago')).toHaveLength(2);
-  expect(screen.getByText('Lo que no se aplicó a ninguna compra')).toBeInTheDocument();
+  expect(screen.getByText('Lo que no se aplica a ninguna compra vigente')).toBeInTheDocument();
   expect(screen.getByText('$20.000,00')).toBeInTheDocument();
+});
+
+test('una compra anulada se muestra tachada con la etiqueta "Compra anulada" y su parte a cuenta', async () => {
+  axios.get.mockResolvedValue({ data: {
+    ...ON_ACCOUNT_PAYMENT,
+    compras: [
+      { id: 12, fecha: '2026-10-01', importe: '100000.00', importe_aplicado: '100000.00', estado_compra: 'ANULADA' },
+      { id: 13, fecha: '2026-10-05', importe: '50000.00', importe_aplicado: '50000.00', estado_compra: 'VIGENTE' },
+    ],
+    importe_a_cuenta: '100000.00',
+  } });
+  renderDetail();
+
+  expect(await screen.findByText('Compra anulada')).toBeInTheDocument();
+  // El número sigue siendo el link al detalle de la compra, sin tachar.
+  expect(screen.getByRole('button', { name: 'N° 00000012' })).not.toHaveClass('line-through');
+  expect(screen.getByText('Quedó a cuenta')).toBeInTheDocument();
+  expect(screen.getAllByText('$100.000,00').some((node) => node.classList.contains('line-through'))).toBe(true);
 });
 
 test('un pago con un cheque rechazado lo avisa', async () => {

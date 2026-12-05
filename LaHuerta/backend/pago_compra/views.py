@@ -18,6 +18,7 @@ from .exceptions import (
     PaymentApplicationsExceedAmountException,
     OwnCheckNotAvailableException,
     PaymentCancelBlockedException,
+    PaymentCancelledPurchaseException,
 )
 from .factory import build_purchase_payment_service
 from cheque.exceptions import CheckNotFoundException, CheckAlreadyEndorsedException, CheckInvalidStateException
@@ -99,6 +100,7 @@ class PurchasePaymentViewSet(viewsets.ViewSet):
             PaymentExceedsBalanceException,
             PaymentSupplierMismatchException,
             PaymentApplicationsExceedAmountException,
+            PaymentCancelledPurchaseException,
             OwnCheckNotAvailableException,
         ) as e:
             return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
@@ -124,6 +126,7 @@ class PurchasePaymentViewSet(viewsets.ViewSet):
             PaymentExceedsBalanceException,
             PaymentSupplierMismatchException,
             PaymentApplicationsExceedAmountException,
+            PaymentCancelledPurchaseException,
             PaymentEditBlockedException,
         ) as e:
             return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)

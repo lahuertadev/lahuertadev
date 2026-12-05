@@ -137,6 +137,18 @@ test('la columna Concepto muestra cuántas compras cubre el pago o "A cuenta", s
   expect(screen.getAllByText('A cuenta').length).toBeGreaterThan(0);
 });
 
+test('el Concepto no cuenta las compras anuladas: lo que les aplicaba está a cuenta', async () => {
+  const cancelledBuy = { id: 12, fecha: '2026-10-01', importe: '500.00', importe_aplicado: '500.00', estado_compra: 'ANULADA' };
+  listWith([
+    payment(1, [cancelledBuy, { id: 13, fecha: '2026-10-02', importe: '500.00', importe_aplicado: '500.00', estado_compra: 'VIGENTE' }]),
+    payment(2, [cancelledBuy]),
+  ]);
+
+  expect(await screen.findByText('1 compra')).toBeInTheDocument();
+  expect(screen.queryByText('2 compras')).toBeNull();
+  expect(screen.getAllByText('A cuenta').length).toBeGreaterThan(0);
+});
+
 test('anular un pago de compras avisa que las compras vuelven a su estado anterior', async () => {
   listWith([payment(1, [{ id: 12, fecha: '2026-10-01', importe: '1000.00', importe_aplicado: '1000.00' }])]);
 

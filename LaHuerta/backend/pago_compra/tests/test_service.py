@@ -11,6 +11,7 @@ from pago_compra.service import PurchasePaymentService, reduce_payment_amount
 from pago_compra.exceptions import (
     PaymentApplicationsExceedAmountException,
     PaymentCancelBlockedException,
+    PaymentCancelledPurchaseException,
     PaymentEditBlockedException,
     PurchasePaymentNotFoundException,
     PaymentExceedsBalanceException,
@@ -70,8 +71,9 @@ class FakePurchasePaymentRepo(IPurchasePaymentRepository):
         self.client_checks_recorded.setdefault(payment.id, []).append(check)
 
     def replace_purchase_applications(self, payment, applications):
+        # Como el real: las imputaciones a compras anuladas se conservan como registro.
         stored = self.applications[payment.id]
-        stored.clear()
+        stored[:] = [application for application in stored if application.compra.estado_compra == 'ANULADA']
         stored.extend(
             mock_purchase_application(pago_compra=payment, compra=buy, importe=amount)
             for buy, amount in applications
@@ -79,7 +81,7 @@ class FakePurchasePaymentRepo(IPurchasePaymentRepository):
 
     def get_purchase_applications_newest_first(self, payment):
         return sorted(
-            self.applications[payment.id],
+            (application for application in self.applications[payment.id] if application.compra.estado_compra == 'VIGENTE'),
             key=lambda application: (application.compra.fecha, application.compra.id),
             reverse=True,
         )
@@ -457,6 +459,75 @@ class TestCreatePurchasePayment:
 
 
 # ── Tests: create_payment a cuenta (sin compras) ───────────────────────────────
+
+@pytest.mark.django_db
+class TestPaymentWithCancelledPurchase:
+    '''DEV-159: a una compra anulada no se le aplica un pago; lo que ya le aplicaba queda a cuenta.'''
+
+    def setup_method(self):
+        self.tipo_efectivo = make_payment_type(descripcion='Efectivo')
+
+    def test_no_se_puede_crear_un_pago_aplicado_a_una_compra_anulada(self):
+        service = _make_service()
+        supplier = mock_supplier(cuenta_corriente=Decimal('5000.00'))
+        cancelled = mock_purchase(id=7, proveedor=supplier, estado_compra='ANULADA')
+
+        with pytest.raises(PaymentCancelledPurchaseException) as error:
+            service.create_payment({
+                **_purchase_payment_data(cancelled, importe_abonado=Decimal('1000.00')),
+                'tipo_pago': self.tipo_efectivo,
+                'fecha_pago': '2026-10-01',
+            })
+
+        assert str(error.value) == 'La compra N° 00000007 está anulada: no se le puede aplicar el pago.'
+        assert supplier.cuenta_corriente == Decimal('5000.00')
+
+    def _payment_with_cancelled_purchase(self, service, supplier):
+        '''Pago de $1000 que cubría una compra que después se anuló.'''
+        cancelled = mock_purchase(id=7, proveedor=supplier, importe=Decimal('1000.00'))
+        payment = service.payment_repository.create(
+            proveedor=supplier, importe_abonado=Decimal('1000.00'), tipo_pago=self.tipo_efectivo, fecha_pago='2026-10-01',
+        )
+        service.payment_repository.replace_purchase_applications(payment, [(cancelled, Decimal('1000.00'))])
+        cancelled.estado_compra = 'ANULADA'
+        return payment, cancelled
+
+    def test_editar_sin_cambiar_compras_no_valida_lo_aplicado_a_la_anulada(self):
+        service = _make_service()
+        supplier = mock_supplier(cuenta_corriente=Decimal('-1000.00'))
+        payment, cancelled = self._payment_with_cancelled_purchase(service, supplier)
+
+        service.update_payment(payment.id, {'fecha_pago': '2026-10-05'})
+
+        assert payment.fecha_pago == '2026-10-05'
+        assert _applied(service, payment) == [(cancelled, Decimal('1000.00'))]
+
+    def test_aplicar_lo_que_quedo_a_cuenta_a_otra_compra_conserva_la_anulada_como_registro(self):
+        service = _make_service()
+        supplier = mock_supplier(cuenta_corriente=Decimal('0.00'))
+        payment, cancelled = self._payment_with_cancelled_purchase(service, supplier)
+        right_buy = _make_compra(id=8, importe=Decimal('1000.00'), supplier=supplier)
+
+        service.update_payment(payment.id, {
+            'fecha_pago': '2026-10-01',
+            'compras': [{'compra': right_buy, 'importe': Decimal('1000.00')}],
+        })
+
+        # Lo aplicado a la anulada ya no cuenta: el pago puede aplicarle todo su importe a la otra.
+        assert _applied(service, payment) == [(cancelled, Decimal('1000.00')), (right_buy, Decimal('1000.00'))]
+        assert supplier.cuenta_corriente == Decimal('0.00')
+
+    def test_un_cheque_que_se_cae_no_se_descuenta_de_la_compra_anulada(self):
+        service = _make_service()
+        supplier = mock_supplier()
+        payment, cancelled = self._payment_with_cancelled_purchase(service, supplier)
+
+        reduce_payment_amount(service.payment_repository, payment, Decimal('400.00'))
+
+        # Sale de lo que está a cuenta; la compra anulada conserva lo que le había aplicado.
+        assert payment.importe_abonado == Decimal('600.00')
+        assert _applied(service, payment) == [(cancelled, Decimal('1000.00'))]
+
 
 @pytest.mark.django_db
 class TestCreateOnAccountPayment:

@@ -4,7 +4,7 @@ import * as Yup from 'yup';
 import { useNavigate, useParams } from 'react-router-dom';
 import axios from 'axios';
 import { buyUrl, purchasePaymentUrl } from '../../../constants/urls';
-import { formatBuyNumber, isCancelledPayment } from '../../../constants/purchasePaymentTypes';
+import { currentBuys, formatBuyNumber, isCancelledPayment } from '../../../constants/purchasePaymentTypes';
 import { formatCurrency } from '../../../utils/currency';
 import { formatSupplierLabel } from '../../../utils/supplier';
 import Toast from '../../../components/Toast';
@@ -82,9 +82,10 @@ const formatDetailAmounts = (msg) =>
 /**
  * Compras que puede cubrir el pago al editarlo: las del proveedor con saldo pendiente y las que el
  * pago ya cubre. A cada una se le puede aplicar su saldo más lo que este pago ya le aplicaba.
+ * Las compras anuladas no se editan: quedan en el pago como registro (DEV-159).
  */
 export const editableBuys = (buys, payment) => {
-  const applied = Object.fromEntries((payment.compras || []).map((buy) => [buy.id, parseFloat(buy.importe_aplicado) || 0]));
+  const applied = Object.fromEntries(currentBuys(payment).map((buy) => [buy.id, parseFloat(buy.importe_aplicado) || 0]));
   return sortOldestFirst(
     buys
       .map((buy) => ({
@@ -150,7 +151,7 @@ const PurchasePaymentEdit = () => {
   const paidChecks = checkLines(payment);
   // Con cheques el importe sale de los cheques: no se edita.
   const amountLocked = paidChecks.length > 0;
-  const currentApplications = (payment.compras || []).filter((buy) => parseFloat(buy.importe_aplicado) > 0);
+  const currentApplications = currentBuys(payment).filter((buy) => parseFloat(buy.importe_aplicado) > 0);
 
   // El importe se valida solo si se puede editar: un pago con cheques puede haber quedado en cero
   // por un cheque rechazado y aun así se le cambia la fecha o las compras.

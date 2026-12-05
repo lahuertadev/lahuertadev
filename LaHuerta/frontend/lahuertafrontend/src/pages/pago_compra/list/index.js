@@ -12,12 +12,13 @@ import {
   ON_ACCOUNT_LABEL,
   PURCHASE_PAYMENT_CONCEPT_OPTIONS,
   PURCHASE_PAYMENT_STATE_TABS,
+  currentBuys,
   purchaseCountLabel,
   droppedChecksNotice,
   isCancelledPayment,
 } from '../../../constants/purchasePaymentTypes';
 
-// Qué cubre el pago: cuántas compras o ninguna (a cuenta).
+// Qué cubre el pago: cuántas compras vigentes o ninguna (a cuenta). Lo aplicado a una compra anulada está a cuenta.
 const conceptOf = (buys) => (buys.length === 0 ? ON_ACCOUNT_LABEL : purchaseCountLabel(buys.length));
 
 const mapPaymentData = (data) => {
@@ -27,8 +28,8 @@ const mapPaymentData = (data) => {
     paymentDate: formatDate(p.fecha_pago),
     // Primero el puesto, que es como identifican al proveedor; si el nombre es largo, la celda lo corta con "…".
     supplier: p.proveedor ? `Puesto ${p.proveedor.puesto} - ${p.proveedor.nombre}` : '-',
-    concept: conceptOf(p.compras || []),
-    isOnAccount: !p.compras?.length,
+    concept: conceptOf(currentBuys(p)),
+    isOnAccount: currentBuys(p).length === 0,
     amount: formatCurrency(p.importe_abonado),
     paymentType: p.tipo_pago?.descripcion || '-',
     // Aviso del ícono rojo: el pago tiene cheques rechazados o anulados.

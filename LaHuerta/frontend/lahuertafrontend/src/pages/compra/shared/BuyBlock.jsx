@@ -4,8 +4,6 @@ import TextField from '@mui/material/TextField';
 import IconButton from '@mui/material/IconButton';
 import DeleteIcon from '@mui/icons-material/DeleteOutline';
 import AddCircleOutlineIcon from '@mui/icons-material/AddCircleOutline';
-import Switch from '@mui/material/Switch';
-import FormControlLabel from '@mui/material/FormControlLabel';
 import { formatCurrency } from '../../../utils/currency';
 import AmountInput from '../../../components/AmountInput';
 import CustomInput from '../../../components/Input';
@@ -13,7 +11,9 @@ import BasicSelect from '../../../components/Select';
 import CountUp from '../../../components/CountUp';
 import FieldWarning from '../../../components/FieldWarning';
 import RequiredMark from '../../../components/RequiredMark';
+import Switch from '../../../components/Switch';
 import SupplierAutocomplete from '../../../components/SupplierAutocomplete';
+import ProductAutocomplete from '../../../components/ProductAutocomplete';
 import EmptiesNotice from './EmptiesNotice';
 import { EMPTY_ITEM, calculateItemSubtotal, calculateBlockTotals, getExistingBuyWarning } from './buyBlockUtils';
 import { getMainPhone } from '../../../utils/phone';
@@ -192,22 +192,23 @@ const BuyBlock = ({
         </div>
       )}
 
-      {/* Fila 3: Switch seña */}
-      <div className={compact ? '' : 'mb-6'} data-tour="buy-sign">
-        <FormControlLabel
-          control={
+      {/* Fila 3: seña, con el interruptor Sí/No de todo el sitio (como en Clientes) y el importe al lado. */}
+      <div className={`grid grid-cols-1 md:grid-cols-3 gap-4 ${compact ? '' : 'mb-6'}`} data-tour="buy-sign">
+        <div className="flex flex-col gap-1">
+          <label className={labelCls}>¿Se dejó seña?</label>
+          <div className="flex items-center justify-between h-11 bg-surface-low/50 px-4 rounded-lg">
+            <span className="text-sm font-medium text-on-surface-muted">{block.hasSign ? 'Sí' : 'No'}</span>
             <Switch
               checked={block.hasSign}
-              onChange={(e) => updateBlock({ hasSign: e.target.checked, ...(!e.target.checked && { sign: '' }) })}
-              color="primary"
+              ariaLabel="¿Se dejó seña?"
+              onChange={(checked) => updateBlock({ hasSign: checked, ...(!checked && { sign: '' }) })}
             />
-          }
-          label={<span className="text-sm font-semibold text-on-surface">¿Se dejó seña?</span>}
-        />
+          </div>
+        </div>
 
         {block.hasSign && (
-          <div className="mt-2 max-w-xs">
-            <label className="block text-sm font-semibold text-on-surface mb-1">Importe señado</label>
+          <div className="flex flex-col gap-1">
+            <label className={labelCls}>Importe señado</label>
             <AmountInput
               name="senia"
               value={block.sign}
@@ -240,16 +241,15 @@ const BuyBlock = ({
                   )}
                 </div>
 
-                <BasicSelect
-                  label="Producto"
-                  name={`producto_${index}`}
-                  value={item.producto ? { name: item.producto.descripcion, value: item.producto.id } : null}
-                  options={getAvailableProducts(index).map((p) => ({ name: p.descripcion, value: p.id }))}
-                  onChange={(e) => {
-                    const productId = e.target.value?.value;
-                    handleProductSelect(index, products.find((p) => p.id === productId) || null);
-                  }}
-                />
+                <div>
+                  <label className={mobileLabelCls} htmlFor={`producto_${index}`}>Producto</label>
+                  <ProductAutocomplete
+                    id={`producto_${index}`}
+                    products={getAvailableProducts(index)}
+                    value={item.producto}
+                    onChange={(product) => handleProductSelect(index, product)}
+                  />
+                </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
@@ -274,7 +274,7 @@ const BuyBlock = ({
                     }
                     options={saleTypes.map((st) => ({ name: st.descripcion, value: st.id }))}
                     onChange={(e) => updateItem(index, 'tipo_venta', e.target.value?.value ?? null)}
-                    placeholder="Opciones"
+                    placeholder="Elegir"
                   />
                 </div>
 
@@ -307,7 +307,7 @@ const BuyBlock = ({
                 <th className="border border-border-subtle px-2 py-2 text-center w-12">#</th>
                 <th className="border border-border-subtle px-2 py-2 text-center">Producto</th>
                 <th className="border border-border-subtle px-2 py-2 text-center w-28">Cantidad</th>
-                <th className="border border-border-subtle px-2 py-2 text-center w-32">Tipo venta</th>
+                <th className="border border-border-subtle px-2 py-2 text-center w-36">Tipo venta</th>
                 <th className="border border-border-subtle px-2 py-2 text-center w-32">Precio</th>
                 <th className="border border-border-subtle px-2 py-2 text-center w-28">Subtotal</th>
                 <th className="border border-border-subtle px-2 py-2 w-10"></th>
@@ -322,14 +322,11 @@ const BuyBlock = ({
 
                   {/* Producto */}
                   <td className="border border-border-subtle px-2 py-1 align-middle" style={{ minWidth: 200 }}>
-                    <BasicSelect
-                      name={`producto_${index}`}
-                      value={item.producto ? { name: item.producto.descripcion, value: item.producto.id } : null}
-                      options={getAvailableProducts(index).map((p) => ({ name: p.descripcion, value: p.id }))}
-                      onChange={(e) => {
-                        const productId = e.target.value?.value;
-                        handleProductSelect(index, products.find((p) => p.id === productId) || null);
-                      }}
+                    <ProductAutocomplete
+                      id={`producto_${index}`}
+                      products={getAvailableProducts(index)}
+                      value={item.producto}
+                      onChange={(product) => handleProductSelect(index, product)}
                     />
                   </td>
 
@@ -358,7 +355,7 @@ const BuyBlock = ({
                       }
                       options={saleTypes.map((st) => ({ name: st.descripcion, value: st.id }))}
                       onChange={(e) => updateItem(index, 'tipo_venta', e.target.value?.value ?? null)}
-                      placeholder="Opciones"
+                      placeholder="Elegir"
                     />
                   </td>
 

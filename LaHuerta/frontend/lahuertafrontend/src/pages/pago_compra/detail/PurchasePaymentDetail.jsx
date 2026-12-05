@@ -13,9 +13,9 @@ import { CHECK_STATE_CONFIG } from '../../../constants/grid/Check';
 import { OWN_CHECK_STATE_CONFIG } from '../../../constants/grid/OwnCheck';
 import { PURCHASE_PAYMENT_TYPE_COLORS } from '../../../constants/grid/PagoCompra';
 import Badge from '../../../components/Badge';
-import OnAccountBadge, { CancelledBadge } from '../shared/OnAccountBadge';
+import OnAccountBadge, { CancelledBadge, CancelledBuyBadge } from '../shared/OnAccountBadge';
 import CancelPaymentMessage from '../shared/CancelPaymentMessage';
-import { droppedChecksNotice, formatBuyNumber, isCancelledPayment } from '../../../constants/purchasePaymentTypes';
+import { droppedChecksNotice, formatBuyNumber, isCancelledPayment, isCancelledPaymentBuy } from '../../../constants/purchasePaymentTypes';
 import { useToast } from '../../../context/ToastContext';
 import { extractErrorMessage } from '../../../utils/errors';
 import BusinessIcon from '@mui/icons-material/BusinessOutlined';
@@ -186,7 +186,8 @@ const PurchasePaymentDetail = () => {
         </p>
       )}
 
-      {/* 3. Compras que cubre el pago y lo que queda a cuenta */}
+      {/* 3. Compras que cubre el pago y lo que queda a cuenta. Una compra anulada se muestra tachada, como
+          registro: lo que el pago le aplicaba quedó a cuenta (DEV-159). */}
       <SectionCard icon={<ShoppingCartIcon sx={{ fontSize: 20 }} />} title={buys.length > 1 ? `Compras (${buys.length})` : 'Compra'} cols={1}>
         {buys.length === 0 ? (
           <div className="flex flex-col gap-2">
@@ -195,32 +196,45 @@ const PurchasePaymentDetail = () => {
           </div>
         ) : (
           <div className="space-y-4">
-            {buys.map((buy) => (
-              <div key={buy.id} className="grid grid-cols-2 md:grid-cols-4 gap-6 pb-4 border-b border-border-subtle last:border-b-0 last:pb-0">
-                <div className="flex flex-col gap-1">
-                  <span className={labelCls}>Compra</span>
-                  <button
-                    type="button"
-                    onClick={() => navigate(`/buy/detail/${buy.id}`)}
-                    className="w-fit text-sm font-medium text-blue-lahuerta hover:underline"
-                  >
-                    N° {formatBuyNumber(buy.id)}
-                  </button>
+            {buys.map((buy) => {
+              const buyCancelled = isCancelledPaymentBuy(buy);
+              return (
+                // 3 columnas: la compra (link y fecha), su importe y lo aplicado. En mobile la compra va a lo
+                // ancho y las otras dos debajo. Si está anulada, la etiqueta va con lo aplicado, que explica.
+                <div key={buy.id} className="grid grid-cols-2 md:grid-cols-3 gap-6 pb-4 border-b border-border-subtle last:border-b-0 last:pb-0">
+                  <div className="col-span-2 md:col-span-1 flex flex-col gap-1">
+                    <span className={labelCls}>Compra</span>
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/buy/detail/${buy.id}`)}
+                      className="w-fit text-sm font-medium text-blue-lahuerta hover:underline"
+                    >
+                      N° {formatBuyNumber(buy.id)}
+                    </button>
+                    <span className="text-xs text-on-surface-muted">{formatDate(buy.fecha)}</span>
+                  </div>
+                  <Field label="Importe de la compra" value={formatCurrency(buy.importe)} />
+                  <div className="flex flex-col items-start gap-1">
+                    <span className={labelCls}>Aplicado en este pago</span>
+                    {/* La etiqueta va al lado del importe; si no entra (mobile), baja sola a la línea siguiente. */}
+                    <span className="flex flex-wrap items-center gap-2">
+                      <span className={`text-sm font-semibold whitespace-nowrap ${buyCancelled ? 'line-through text-on-surface-muted' : 'text-on-surface'}`}>
+                        {formatCurrency(buy.importe_aplicado)}
+                      </span>
+                      {buyCancelled && <CancelledBuyBadge className="shrink-0" />}
+                    </span>
+                    {buyCancelled && <span className="text-xs text-on-surface-muted">Quedó a cuenta</span>}
+                  </div>
                 </div>
-                <Field label="Fecha" value={formatDate(buy.fecha)} />
-                <Field label="Importe de la compra" value={formatCurrency(buy.importe)} />
-                <div className="flex flex-col gap-1">
-                  <span className={labelCls}>Aplicado en este pago</span>
-                  <span className="text-sm font-semibold text-on-surface">{formatCurrency(buy.importe_aplicado)}</span>
-                </div>
-              </div>
-            ))}
+              );
+            })}
             {parseFloat(payment.importe_a_cuenta) > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-surface-low px-4 py-3">
-                <span className="flex items-center gap-2 text-sm text-on-surface-muted">
-                  <OnAccountBadge /> Lo que no se aplicó a ninguna compra
+              // "A cuenta = $X" en una línea; la explicación debajo.
+              <div className="flex flex-col gap-1 rounded-lg bg-surface-low px-4 py-3">
+                <span className="text-base font-semibold text-on-surface">
+                  A cuenta = <span className="whitespace-nowrap">{formatCurrency(payment.importe_a_cuenta)}</span>
                 </span>
-                <span className="text-sm font-semibold text-on-surface">{formatCurrency(payment.importe_a_cuenta)}</span>
+                <span className="text-xs text-on-surface-muted">Lo que no se aplica a ninguna compra vigente</span>
               </div>
             )}
           </div>

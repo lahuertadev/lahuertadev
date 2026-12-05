@@ -2,6 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import axios from 'axios';
 import { useNavigate, useParams } from 'react-router-dom';
 import Autocomplete from '@mui/material/Autocomplete';
+import useMediaQuery from '@mui/material/useMediaQuery';
 import TextField from '@mui/material/TextField';
 import IconButton from '@mui/material/IconButton';
 import DeleteIcon from '@mui/icons-material/DeleteOutline';
@@ -20,6 +21,8 @@ import {
 import { formatCurrency } from '../../../utils/currency';
 import { formatDate } from '../../../utils/date';
 import ClientAutocomplete from '../../../components/ClientAutocomplete';
+import ProductAutocomplete from '../../../components/ProductAutocomplete';
+import BasicSelect from '../../../components/Select';
 import { useToast } from '../../../context/ToastContext';
 import CustomInput from '../../../components/Input';
 import AmountInput from '../../../components/AmountInput';
@@ -138,6 +141,7 @@ const FacturaForm = () => {
   const clientWithoutPriceList = Boolean(selectedClient) && !selectedClient.lista_precios;
   const isManualPrice = MANUAL_PRICE_CODES.has(selectedBillType?.codigo_afip) || clientWithoutPriceList;
   const isElectronic = selectedBillType?.codigo_afip != null;
+  const isMobile = useMediaQuery('(max-width:600px)');
 
   // ── Load options ───────────────────────────────────────────────────
   useEffect(() => {
@@ -500,6 +504,87 @@ const FacturaForm = () => {
   };
 
   // ── Render ─────────────────────────────────────────────────────────
+  // Campos de una línea de productos: los usan la tabla (escritorio) y las tarjetas (mobile).
+  // Mismo buscador que en Compras: filtra sin distinguir mayúsculas ni acentos.
+  const renderProductField = (item, index) => (
+    <ProductAutocomplete
+      id={`producto_${index}`}
+      products={getAvailableProducts(index)}
+      value={item.producto}
+      onChange={(product) => handleProductSelect(index, product)}
+      hasError={Boolean(errors[`item_${index}_producto`])}
+    />
+  );
+
+  const renderQuantityField = (item, index) => (
+    <TextField
+      type="number"
+      size="small"
+      fullWidth
+      inputProps={{ min: 0, step: 0.01 }}
+      value={item.cantidad}
+      onChange={(event) => updateItem(index, 'cantidad', event.target.value)}
+      sx={{
+        ...autocompleteSx(Boolean(errors[`item_${index}_cantidad`])),
+        '& input': { textAlign: 'right' },
+        '& input::-webkit-outer-spin-button, & input::-webkit-inner-spin-button': { display: 'none' },
+        '& input[type=number]': { MozAppearance: 'textfield' },
+      }}
+    />
+  );
+
+  // Mismo select que en Compras: "Elegir" en gris hasta que se elige uno.
+  const renderSaleTypeField = (item, index) => (
+    <BasicSelect
+      name={`tipo_venta_${index}`}
+      value={
+        item.tipo_venta
+          ? { name: saleTypes.find((saleType) => saleType.id === item.tipo_venta)?.descripcion, value: item.tipo_venta }
+          : null
+      }
+      options={saleTypes.map((saleType) => ({ name: saleType.descripcion, value: saleType.id }))}
+      onChange={(event) => handleSaleTypeChange(index, event.target.value?.value ?? null)}
+      error={errors[`item_${index}_tipo_venta`]}
+      placeholder="Elegir"
+    />
+  );
+
+  const renderPriceField = (item, index) => (isManualPrice ? (
+    <AmountInput
+      name={`precio_${index}`}
+      value={item.precio_aplicado}
+      onChange={(raw) => updateItem(index, 'precio_aplicado', raw)}
+      hasError={Boolean(errors[`item_${index}_precio`])}
+    />
+  ) : (
+    <div className="px-1 text-right text-sm text-on-surface tabular-nums">
+      {item.precio_aplicado ? formatCurrency(parseFloat(item.precio_aplicado)) : <span className="text-on-surface-muted">—</span>}
+    </div>
+  ));
+
+  const renderIvaField = (item, index) => (
+    <TextField
+      select
+      size="small"
+      fullWidth
+      value={item.iva_rate ?? '10.5'}
+      onChange={(e) => updateItem(index, 'iva_rate', e.target.value)}
+      sx={autocompleteSx(false)}
+    >
+      {IVA_OPTIONS.map((opt) => (
+        <MenuItem key={opt} value={opt}>{opt}%</MenuItem>
+      ))}
+    </TextField>
+  );
+
+  const renderSubtotal = (item) => (
+    <>
+      {calculateSubtotal(item) !== null
+        ? formatCurrency(calculateSubtotal(item))
+        : <span className="text-on-surface-muted font-normal">—</span>}
+    </>
+  );
+
   return (
     <div className="w-full max-w-7xl mx-auto space-y-8 pb-12">
       <PageHeader
@@ -687,151 +772,115 @@ const FacturaForm = () => {
               </button>
             </div>
 
-            {/* Table */}
+            {/* En mobile, una tarjeta por producto (como en Compras); en escritorio, la tabla. */}
+            {isMobile ? (
+              <div className="space-y-3 p-3">
+                {items.map((item, index) => (
+                  <div key={index} className="border border-border-subtle rounded-lg p-3 bg-surface-card space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className={labelCls}>Producto {index + 1}</span>
+                      {items.length > 1 && (
+                        <IconButton size="small" onClick={() => removeItem(index)} color="error">
+                          <DeleteIcon fontSize="small" />
+                        </IconButton>
+                      )}
+                    </div>
+
+                    <div>
+                      <label className={labelCls} htmlFor={`producto_${index}`}>Producto</label>
+                      {renderProductField(item, index)}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className={labelCls}>Cantidad</label>
+                        {renderQuantityField(item, index)}
+                      </div>
+                      <div>
+                        <label className={labelCls}>Tipo venta</label>
+                        {renderSaleTypeField(item, index)}
+                      </div>
+                    </div>
+
+                    <div className={isElectronic ? 'grid grid-cols-2 gap-3' : ''}>
+                      <div>
+                        <label className={labelCls}>Precio</label>
+                        {renderPriceField(item, index)}
+                      </div>
+                      {isElectronic && (
+                        <div>
+                          <label className={labelCls}>IVA</label>
+                          {renderIvaField(item, index)}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex justify-between items-center pt-2 border-t border-border-subtle">
+                      <span className={`${labelCls} mb-0`}>Subtotal</span>
+                      <span className="text-sm font-semibold text-on-surface tabular-nums">{renderSubtotal(item)}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm border-collapse">
                 <thead>
-                  <tr className="bg-surface-low">
-                    <th className="px-3 py-2.5 text-center border-b border-border-subtle w-10">
-                      <span className="text-[0.6875rem] font-bold text-on-surface-muted uppercase tracking-wider">#</span>
-                    </th>
-                    <th className="px-3 py-2.5 text-left border-b border-border-subtle">
-                      <span className="text-[0.6875rem] font-bold text-on-surface-muted uppercase tracking-wider">Producto</span>
-                    </th>
-                    <th className="px-3 py-2.5 text-center border-b border-border-subtle w-28">
-                      <span className="text-[0.6875rem] font-bold text-on-surface-muted uppercase tracking-wider">Cantidad</span>
-                    </th>
-                    <th className="px-3 py-2.5 text-center border-b border-border-subtle w-36">
-                      <span className="text-[0.6875rem] font-bold text-on-surface-muted uppercase tracking-wider">Tipo de venta</span>
-                    </th>
-                    <th className="px-3 py-2.5 text-right border-b border-border-subtle w-32">
-                      <span className="text-[0.6875rem] font-bold text-on-surface-muted uppercase tracking-wider">Precio</span>
-                    </th>
+                  <tr className="bg-surface-low text-on-surface">
+                    <th className="border border-border-subtle px-2 py-2 text-center w-12">#</th>
+                    <th className="border border-border-subtle px-2 py-2 text-center">Producto</th>
+                    <th className="border border-border-subtle px-2 py-2 text-center w-28">Cantidad</th>
+                    <th className="border border-border-subtle px-2 py-2 text-center w-36">Tipo venta</th>
+                    <th className="border border-border-subtle px-2 py-2 text-center w-32">Precio</th>
                     {isElectronic && (
-                      <th className="px-3 py-2.5 text-center border-b border-border-subtle w-24">
-                        <span className="text-[0.6875rem] font-bold text-on-surface-muted uppercase tracking-wider">IVA</span>
-                      </th>
+                      <th className="border border-border-subtle px-2 py-2 text-center w-24">IVA</th>
                     )}
-                    <th className="px-3 py-2.5 text-right border-b border-border-subtle w-32">
-                      <span className="text-[0.6875rem] font-bold text-on-surface-muted uppercase tracking-wider">Subtotal</span>
-                    </th>
-                    <th className="border-b border-border-subtle w-10" />
+                    <th className="border border-border-subtle px-2 py-2 text-center w-32">Subtotal</th>
+                    <th className="border border-border-subtle w-10" />
                   </tr>
                 </thead>
                 <tbody>
                   {items.map((item, index) => (
                     <tr key={index} className="hover:bg-surface-low transition-colors">
                       {/* # */}
-                      <td className="px-3 py-2 text-center align-middle border-b border-border-subtle text-on-surface-muted text-xs">
+                      <td className="px-3 py-2 text-center align-middle border border-border-subtle text-on-surface-muted text-xs">
                         {index + 1}
                       </td>
 
                       {/* Producto */}
-                      <td className="px-2 py-2 align-middle border-b border-border-subtle">
-                        <Autocomplete
-                          options={getAvailableProducts(index)}
-                          value={item.producto}
-                          onChange={(_, value) => handleProductSelect(index, value)}
-                          size="small"
-                          renderInput={(params) => (
-                            <TextField
-                              {...params}
-                              placeholder="Escribir producto..."
-                              size="small"
-                              sx={{
-                                ...autocompleteSx(Boolean(errors[`item_${index}_producto`])),
-                                minWidth: 200,
-                              }}
-                            />
-                          )}
-                        />
+                      <td className="px-2 py-2 align-middle border border-border-subtle" style={{ minWidth: 200 }}>
+                        {renderProductField(item, index)}
                       </td>
 
                       {/* Cantidad */}
-                      <td className="px-2 py-2 align-middle border-b border-border-subtle">
-                        <TextField
-                          type="number"
-                          size="small"
-                          fullWidth
-                          inputProps={{ min: 0, step: 0.01 }}
-                          value={item.cantidad}
-                          onChange={(event) => updateItem(index, 'cantidad', event.target.value)}
-                          sx={{
-                            ...autocompleteSx(Boolean(errors[`item_${index}_cantidad`])),
-                            '& input': { textAlign: 'right' },
-                            '& input::-webkit-outer-spin-button, & input::-webkit-inner-spin-button': { display: 'none' },
-                            '& input[type=number]': { MozAppearance: 'textfield' },
-                          }}
-                        />
+                      <td className="px-2 py-2 align-middle border border-border-subtle">
+                        {renderQuantityField(item, index)}
                       </td>
 
                       {/* Tipo de venta */}
-                      <td className="px-2 py-2 align-middle border-b border-border-subtle">
-                        <TextField
-                          select
-                          size="small"
-                          fullWidth
-                          value={item.tipo_venta ?? ''}
-                          onChange={(event) =>
-                            handleSaleTypeChange(
-                              index,
-                              event.target.value === '' ? null : Number(event.target.value)
-                            )
-                          }
-                          sx={autocompleteSx(Boolean(errors[`item_${index}_tipo_venta`]))}
-                        >
-                          <MenuItem value="">-</MenuItem>
-                          {saleTypes.map((saleType) => (
-                            <MenuItem key={saleType.id} value={saleType.id}>
-                              {saleType.descripcion}
-                            </MenuItem>
-                          ))}
-                        </TextField>
+                      <td className="px-2 py-2 align-middle border border-border-subtle">
+                        {renderSaleTypeField(item, index)}
                       </td>
 
                       {/* Precio */}
-                      <td className="px-2 py-2 align-middle border-b border-border-subtle">
-                        {isManualPrice ? (
-                          <AmountInput
-                            name={`precio_${index}`}
-                            value={item.precio_aplicado}
-                            onChange={(raw) => updateItem(index, 'precio_aplicado', raw)}
-                            hasError={Boolean(errors[`item_${index}_precio`])}
-                          />
-                        ) : (
-                          <div className="px-1 text-right text-sm text-on-surface tabular-nums">
-                            {item.precio_aplicado ? formatCurrency(parseFloat(item.precio_aplicado)) : <span className="text-on-surface-muted">—</span>}
-                          </div>
-                        )}
+                      <td className="px-2 py-2 align-middle border border-border-subtle">
+                        {renderPriceField(item, index)}
                       </td>
 
                       {/* IVA — solo para comprobantes electrónicos */}
                       {isElectronic && (
-                        <td className="px-2 py-2 align-middle border-b border-border-subtle">
-                          <TextField
-                            select
-                            size="small"
-                            fullWidth
-                            value={item.iva_rate ?? '10.5'}
-                            onChange={(e) => updateItem(index, 'iva_rate', e.target.value)}
-                            sx={autocompleteSx(false)}
-                          >
-                            {IVA_OPTIONS.map((opt) => (
-                              <MenuItem key={opt} value={opt}>{opt}%</MenuItem>
-                            ))}
-                          </TextField>
+                        <td className="px-2 py-2 align-middle border border-border-subtle">
+                          {renderIvaField(item, index)}
                         </td>
                       )}
 
                       {/* Subtotal */}
-                      <td className="px-3 py-2 text-right align-middle border-b border-border-subtle text-sm font-semibold text-on-surface tabular-nums">
-                        {calculateSubtotal(item) !== null
-                          ? formatCurrency(calculateSubtotal(item))
-                          : <span className="text-on-surface-muted font-normal">—</span>}
+                      <td className="px-3 py-2 text-right align-middle border border-border-subtle text-sm font-semibold text-on-surface tabular-nums">
+                        {renderSubtotal(item)}
                       </td>
 
                       {/* Eliminar */}
-                      <td className="px-2 py-1.5 text-center align-middle border-b border-border-subtle">
+                      <td className="px-2 py-1.5 text-center align-middle border border-border-subtle">
                         {items.length > 1 && (
                           <IconButton size="small" onClick={() => removeItem(index)} color="error">
                             <DeleteIcon fontSize="small" />
@@ -843,6 +892,7 @@ const FacturaForm = () => {
                 </tbody>
               </table>
             </div>
+            )}
 
             {/* Errores de items */}
             {(errors.items_empty || errors.items_duplicated) && (

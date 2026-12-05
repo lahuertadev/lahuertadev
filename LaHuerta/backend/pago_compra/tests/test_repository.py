@@ -104,6 +104,33 @@ class TestPurchasePaymentRepository:
         assert PagoCompra.objects.filter(id=payment.id).exists()
         assert self._applied(payment) == []
 
+    def test_replace_purchase_applications_conserva_las_de_compras_anuladas(self):
+        # DEV-159: lo que el pago le aplicaba a una compra anulada queda como registro.
+        cancelled = make_purchase(proveedor=self.supplier, estado_compra='ANULADA')
+        other = make_purchase(proveedor=self.supplier)
+        payment = self._create(self.supplier, buy=self.buy, amount=Decimal('500.00'))
+        ImputacionPago.objects.create(pago_compra=payment, compra=cancelled, importe=Decimal('300.00'))
+
+        self.repo.replace_purchase_applications(payment, [(other, Decimal('200.00'))])
+
+        assert self._applied(payment) == sorted([(cancelled.id, Decimal('300.00')), (other.id, Decimal('200.00'))])
+
+    def test_replace_purchase_applications_actualiza_las_compras_del_pago_ya_leido(self):
+        payment = self._create(self.supplier, buy=self.buy, amount=Decimal('500.00'))
+        loaded = self.repo.get_by_id(payment.id)
+        other = make_purchase(proveedor=self.supplier)
+
+        self.repo.replace_purchase_applications(loaded, [(other, Decimal('500.00'))])
+
+        assert [application.compra_id for application in loaded.purchase_applications.all()] == [other.id]
+
+    def test_get_purchase_applications_newest_first_no_trae_las_de_compras_anuladas(self):
+        cancelled = make_purchase(fecha='2026-11-30', proveedor=self.supplier, estado_compra='ANULADA')
+        payment = self._create(self.supplier, buy=self.buy, amount=Decimal('500.00'))
+        ImputacionPago.objects.create(pago_compra=payment, compra=cancelled, importe=Decimal('300.00'))
+
+        assert [a.compra_id for a in self.repo.get_purchase_applications_newest_first(payment)] == [self.buy.id]
+
     def test_get_all_sin_filtros_incluye_pagos_con_y_sin_compras(self):
         self._create(self.supplier, buy=self.buy)
         self._create(self.supplier)
@@ -236,6 +263,17 @@ class TestPurchasePaymentRepositoryFilters:
 
     def test_concepto_a_cuenta(self):
         assert self._ids(kind='A_CUENTA') == [self.on_account.id, self.other.id]
+
+    def test_concepto_con_la_unica_compra_anulada_es_a_cuenta(self):
+        # DEV-159: lo aplicado a una compra anulada cuenta a cuenta.
+        cancelled = make_purchase(proveedor=self.ricardo, estado_compra='ANULADA')
+        payment = make_purchase_payment(
+            proveedor=self.ricardo, compra=cancelled, tipo_pago=self.cash,
+            importe_abonado=Decimal('1000.00'), fecha_pago='2026-10-30',
+        )
+
+        assert payment.id not in self._ids(kind='COMPRA')
+        assert self._ids(kind='A_CUENTA') == [payment.id, self.on_account.id, self.other.id]
 
     def test_tipo_de_pago(self):
         assert self._ids(payment_type_id=self.check.id) == [self.on_account.id]

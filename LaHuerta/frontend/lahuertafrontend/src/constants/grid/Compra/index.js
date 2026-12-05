@@ -6,6 +6,8 @@ export const PAYMENT_STATUS_CONFIG = {
   'PENDIENTE': { label: 'Pendiente', ...BADGE_COLORS.red },
   'PARCIAL':   { label: 'Parcial',   ...BADGE_COLORS.yellow },
   'ABONADO':   { label: 'Abonado',   ...BADGE_COLORS.green },
+  // Compra anulada (DEV-159): reemplaza al estado de pago en el listado.
+  'ANULADA':   { label: 'Anulada',   ...BADGE_COLORS.red },
 };
 
 export const columns = [

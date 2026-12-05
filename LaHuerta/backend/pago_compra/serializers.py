@@ -13,6 +13,7 @@ from .constants import (
     PAYMENT_TYPE_OWN_CHECK,
     PaymentState,
 )
+from .service import current_purchase_applications
 
 
 def validate_unique_purchases(applications):
@@ -101,7 +102,10 @@ class PurchasePaymentResponseSerializer(serializers.ModelSerializer):
     cheques_propios = serializers.SerializerMethodField()
 
     def get_compras(self, obj):
-        '''Compras del pago, de la más vieja a la más nueva, con lo aplicado a cada una.'''
+        '''
+        Compras del pago, de la más vieja a la más nueva, con lo aplicado a cada una. Las anuladas se
+        listan como registro (estado_compra): lo que les aplicaba el pago ahora está a cuenta.
+        '''
         applications = sorted(
             obj.purchase_applications.all(),
             key=lambda application: (application.compra.fecha, application.compra.id),
@@ -112,13 +116,14 @@ class PurchasePaymentResponseSerializer(serializers.ModelSerializer):
                 'fecha': application.compra.fecha,
                 'importe': application.compra.importe,
                 'importe_aplicado': application.importe,
+                'estado_compra': application.compra.estado_compra,
             }
             for application in applications
         ]
 
     def get_importe_a_cuenta(self, obj):
-        '''Lo que el pago no aplica a ninguna compra.'''
-        applied = sum((application.importe for application in obj.purchase_applications.all()), Decimal('0'))
+        '''Lo que el pago no aplica a ninguna compra vigente.'''
+        applied = sum((application.importe for application in current_purchase_applications(obj)), Decimal('0'))
         return max(obj.importe_abonado - applied, Decimal('0'))
 
     @staticmethod

@@ -6,6 +6,11 @@ class BuySupplierChangeBlockedException(Exception):
     pass
 
 
-class BuyWithPaymentsException(Exception):
-    '''La compra no se puede eliminar porque la cubre un pago (vigente o anulado).'''
+class BuyEditBlockedException(Exception):
+    '''La compra no se puede editar (ej. está anulada).'''
+    pass
+
+
+class BuyCancelBlockedException(Exception):
+    '''La compra no se puede anular (ej. ya está anulada).'''
     pass

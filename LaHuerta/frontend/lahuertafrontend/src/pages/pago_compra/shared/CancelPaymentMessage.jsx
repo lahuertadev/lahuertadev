@@ -1,6 +1,7 @@
 import React from 'react';
 import DeleteMessage from '../../../components/DeleteMessage';
 import { formatCurrency } from '../../../utils/currency';
+import { currentBuys } from '../../../constants/purchasePaymentTypes';
 
 const DROPPED_CHECK_STATES = ['RECHAZADO', 'ANULADO'];
 
@@ -14,7 +15,7 @@ export const cancelPaymentEffects = (payment) => {
     || ownChecks.some((ownCheck) => DROPPED_CHECK_STATES.includes(ownCheck.estado));
   return [
     'El importe vuelve a la cuenta corriente del proveedor.',
-    payment.compras?.length > 0 && 'Las compras que cubre el pago dejan de contarlo y vuelven a su estado anterior.',
+    currentBuys(payment).length > 0 && 'Las compras que cubre el pago dejan de contarlo y vuelven a su estado anterior.',
     activeClientChecks.length > 0 && 'Los cheques de clientes vuelven a estar en cartera.',
     activeOwnChecks.length > 0 && 'Lo usado de los cheques emitidos se libera: quedan disponibles, también para otro proveedor.',
     hasDroppedChecks && 'Los cheques rechazados o anulados siguen así y su importe no se devuelve otra vez.',

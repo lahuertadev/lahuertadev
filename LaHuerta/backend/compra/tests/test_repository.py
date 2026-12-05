@@ -115,18 +115,44 @@ class TestBuyRepositorySupplierSearch:
 
 
 @pytest.mark.django_db
-class TestBuyRepositoryAppliedPayments:
+class TestBuyRepositoryCancelledBuys:
+    '''Compras anuladas (DEV-159): solo aparecen en la solapa Anuladas.'''
 
-    def test_devuelve_los_pagos_vigentes_y_anulados_de_la_compra(self):
-        repo = BuyRepository()
-        supplier = make_supplier()
-        buy = make_purchase(proveedor=supplier)
-        other = make_purchase(proveedor=supplier)
-        current = make_purchase_payment(compra=buy, importe_abonado=Decimal('100.00'))
-        cancelled = make_purchase_payment(compra=buy, importe_abonado=Decimal('50.00'), estado_pago='ANULADO')
-        make_purchase_payment(compra=other, importe_abonado=Decimal('30.00'))
+    def setup_method(self):
+        self.repo = BuyRepository()
+        self.supplier = make_supplier()
+        self.current = make_purchase(importe=Decimal('1000.00'), proveedor=self.supplier)
+        self.cancelled = make_purchase(importe=Decimal('1000.00'), proveedor=self.supplier, estado_compra='ANULADA')
 
-        assert repo.get_applied_payments(buy) == [current, cancelled]
+    def _ids(self, **filters):
+        return {buy.id for buy in self.repo.get_all(**filters)}
 
-    def test_sin_pagos_devuelve_lista_vacia(self):
-        assert BuyRepository().get_applied_payments(make_purchase()) == []
+    def test_sin_solapa_trae_solo_las_vigentes(self):
+        assert self._ids(proveedor_id=self.supplier.id) == {self.current.id}
+
+    def test_por_pagar_no_trae_las_anuladas(self):
+        assert self._ids(proveedor_id=self.supplier.id, payment_status='por_pagar') == {self.current.id}
+
+    def test_abonadas_no_trae_las_anuladas_aunque_esten_pagas(self):
+        make_purchase_payment(compra=self.cancelled, importe_abonado=Decimal('1000.00'))
+
+        assert self._ids(proveedor_id=self.supplier.id, payment_status='abonadas') == set()
+
+    def test_anuladas_trae_solo_las_anuladas(self):
+        assert self._ids(proveedor_id=self.supplier.id, payment_status='anuladas') == {self.cancelled.id}
+
+    def test_get_by_id_trae_tambien_las_anuladas(self):
+        assert self.repo.get_by_id(self.cancelled.id) == self.cancelled
+
+
+@pytest.mark.django_db
+class TestBuyRepositoryUpdate:
+
+    def test_guarda_los_campos_indicados(self):
+        buy = make_purchase()
+
+        BuyRepository().update(buy, {'estado_compra': 'ANULADA', 'motivo_anulacion': 'Se cargó dos veces'})
+
+        buy.refresh_from_db()
+        assert buy.estado_compra == 'ANULADA'
+        assert buy.motivo_anulacion == 'Se cargó dos veces'

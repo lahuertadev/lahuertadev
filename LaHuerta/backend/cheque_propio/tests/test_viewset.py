@@ -465,6 +465,25 @@ def test_retrieve_pago_de_varias_compras_las_lista(factory):
 
 
 @pytest.mark.django_db
+def test_retrieve_pago_con_su_compra_anulada_es_a_cuenta(factory):
+    # DEV-159: lo que el pago le aplicaba a una compra anulada cuenta a cuenta.
+    supplier = make_supplier()
+    cancelled = make_purchase(proveedor=supplier, estado_compra='ANULADA')
+    payment_type = make_payment_type(descripcion='Cheque Propio')
+    own_check = make_own_check(importe=Decimal('1000.00'))
+    make_purchase_payment(
+        proveedor=supplier, compra=cancelled, importe_abonado=Decimal('1000.00'), tipo_pago=payment_type, cheque_propio=own_check,
+    )
+    viewset = OwnCheckViewSet(repository=OwnCheckRepository())
+
+    response = viewset.retrieve(Request(factory.get(f'/own-checks/{own_check.id}/'), parsers=[JSONParser()]), pk=own_check.id)
+
+    assert response.data['purchases'] == []
+    assert response.data['payments'][0]['tipo'] == 'A_CUENTA'
+    assert response.data['payments'][0]['compras'] == []
+
+
+@pytest.mark.django_db
 def test_retrieve_cheque_sin_usar_no_tiene_proveedor_ni_pagos(factory):
     own_check = make_own_check(
         numero=883, importe=Decimal('1000000.00'), fecha_emision='2026-10-27',
