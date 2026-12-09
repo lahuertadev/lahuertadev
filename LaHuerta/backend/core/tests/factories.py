@@ -39,7 +39,8 @@ from novedad.models import Novedad, NovedadUsuario
 from pago_cliente.models import PagoCliente
 from pago_compra.models import PagoCompra, ImputacionPago, PagoCompraCheque, PagoCompraChequePropio
 from producto.models import Producto
-from proveedor.models import Proveedor
+from proveedor.constants import AccountMovementType
+from proveedor.models import Proveedor, MovimientoCuentaCorrienteProveedor
 from provincia.models import Provincia
 from tipo_condicion_iva.models import TipoCondicionIva
 from tipo_contenedor.models import TipoContenedor
@@ -366,6 +367,24 @@ def make_empty_movement(**overrides):
     if 'proveedor' not in data:
         data['proveedor'] = make_supplier()
     return MovimientoVacio.objects.create(**data)
+
+
+def make_supplier_account_movement(**overrides):
+    '''
+    Movimiento de cuenta corriente de un proveedor. Por defecto es un ajuste manual sin origen; el
+    saldo posterior sale del anterior más el importe.
+    '''
+    data = {
+        'fecha': DEFAULT_DATE,
+        'tipo': AccountMovementType.MANUAL_ADJUSTMENT,
+        'importe': Decimal('1000.00'),
+        'saldo_anterior': Decimal('0.00'),
+    }
+    data.update(overrides)
+    data.setdefault('saldo_posterior', data['saldo_anterior'] + data['importe'])
+    if 'proveedor' not in data:
+        data['proveedor'] = make_supplier()
+    return MovimientoCuentaCorrienteProveedor.objects.create(**data)
 
 
 # --- Cheques ---
