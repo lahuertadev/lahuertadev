@@ -1,12 +1,14 @@
 import pytest
 from decimal import Decimal
+from django.utils import timezone
 
 from core.tests.mocks import mock_container_type, mock_empty_movement, mock_supplier
 from movimiento_vacio.service import EmptyMovementService
 from movimiento_vacio.interfaces import IEmptyMovementRepository
 from movimiento_vacio.exceptions import EmptyMovementNotFoundException
 from movimiento_vacio.constants import EmptyMovementType
-from proveedor.interfaces import ISupplierRepository
+from proveedor.constants import AccountMovementType
+from proveedor.tests.fakes import make_account_service
 
 
 # ── Fake repos ─────────────────────────────────────────────────────────────────
@@ -53,29 +55,12 @@ class FakeEmptyMovementRepo(IEmptyMovementRepository):
         return False
 
 
-class FakeSupplierRepo(ISupplierRepository):
-    def __init__(self):
-        self.updated = []
-
-    def get_all_suppliers(self, searchQuery=None, mercado=None): pass
-    def get_supplier_by_id(self, id): pass
-    def create_supplier(self, data): pass
-    def modify_supplier(self, supplier, data): pass
-    def delete_supplier(self, supplier): pass
-
-    def update_balance(self, supplier):
-        self.updated.append(supplier.cuenta_corriente)
-
-    def get_related_records(self, supplier):
-        return []
-
-
 # ── Helpers ────────────────────────────────────────────────────────────────────
 
 def _make_service():
     return EmptyMovementService(
         empty_movement_repository=FakeEmptyMovementRepo(),
-        supplier_repository=FakeSupplierRepo(),
+        account_service=make_account_service()[0],
     )
 
 
@@ -115,7 +100,7 @@ class TestCreateMovement:
         _create(service, supplier, EmptyMovementType.LOAD, (100, 4000))
 
         assert supplier.cuenta_corriente == Decimal('401000.00')
-        assert len(service.supplier_repository.updated) == 1
+        assert len(service.account_service.account_repository.updated) == 1
 
     def test_devolucion_resta_importe_de_la_cc(self):
         service = _make_service()
@@ -192,12 +177,12 @@ class TestUpdateMovement:
         service = _make_service()
         supplier = mock_supplier()
         movement = _create(service, supplier, EmptyMovementType.LOAD, (10, 1000))
-        updates_before = len(service.supplier_repository.updated)
+        updates_before = len(service.account_service.account_repository.updated)
 
         service.update_movement(movement.id, {'fecha': '2026-07-20', 'nro_comprobante': None})
 
         assert supplier.cuenta_corriente == Decimal('10000')
-        assert len(service.supplier_repository.updated) == updates_before
+        assert len(service.account_service.account_repository.updated) == updates_before
         assert movement.fecha == '2026-07-20'
         assert movement.nro_comprobante is None
         assert len(service.empty_movement_repository.replaced_containers) == 0
@@ -231,3 +216,81 @@ class TestDeleteMovement:
         service.delete_movement(movement.id)
 
         assert supplier.cuenta_corriente == Decimal('50000')
+
+
+# ── Tests: movimientos de cuenta corriente ────────────────────────────────────
+
+def _movements(service):
+    return service.account_service.account_repository.movements
+
+
+def _summary(movement):
+    return (movement.tipo, movement.saldo_anterior, movement.importe, movement.saldo_posterior)
+
+
+class TestEmptyMovementAccountMovements:
+
+    def test_carga_registra_carga_de_vacios(self):
+        service = _make_service()
+        supplier = mock_supplier(cuenta_corriente=Decimal('1000.00'))
+
+        movement = _create(service, supplier, EmptyMovementType.LOAD, (10, 4000))
+
+        [account_movement] = _movements(service)
+        assert _summary(account_movement) == (
+            AccountMovementType.EMPTIES_LOAD, Decimal('1000.00'), Decimal('40000'), Decimal('41000.00'),
+        )
+        assert account_movement.fecha == '2026-07-14'
+        assert account_movement.origin == {'movimiento_vacio': movement}
+
+    def test_devolucion_registra_devolucion_de_vacios(self):
+        service = _make_service()
+        supplier = mock_supplier(cuenta_corriente=Decimal('100000.00'))
+
+        _create(service, supplier, EmptyMovementType.RETURN, (20, 4000))
+
+        [account_movement] = _movements(service)
+        assert _summary(account_movement) == (
+            AccountMovementType.EMPTIES_RETURN, Decimal('100000.00'), Decimal('-80000'), Decimal('20000.00'),
+        )
+
+    def test_update_registra_la_diferencia_como_edicion(self):
+        service = _make_service()
+        supplier = mock_supplier(cuenta_corriente=Decimal('0'))
+        movement = _create(service, supplier, EmptyMovementType.LOAD, (10, 4000))
+
+        service.update_movement(movement.id, {'contenedores': _make_containers((12, 4000))})
+
+        edit = _movements(service)[-1]
+        assert _summary(edit) == (
+            AccountMovementType.EMPTIES_EDIT, Decimal('40000'), Decimal('8000'), Decimal('48000'),
+        )
+        assert edit.fecha == timezone.localdate()
+        assert edit.origin == {'movimiento_vacio': movement}
+
+    def test_update_con_cambio_de_proveedor_registra_un_movimiento_en_cada_uno(self):
+        service = _make_service()
+        old_supplier = mock_supplier(cuenta_corriente=Decimal('0'))
+        new_supplier = mock_supplier(cuenta_corriente=Decimal('0'))
+        movement = _create(service, old_supplier, EmptyMovementType.LOAD, (10, 4000))
+
+        service.update_movement(movement.id, {'proveedor': new_supplier})
+
+        _, taken_out, added = _movements(service)
+        assert (taken_out.proveedor, taken_out.importe) == (old_supplier, Decimal('-40000'))
+        assert (added.proveedor, added.importe) == (new_supplier, Decimal('40000'))
+        assert {taken_out.tipo, added.tipo} == {AccountMovementType.EMPTIES_EDIT}
+
+    def test_delete_registra_la_eliminacion(self):
+        service = _make_service()
+        supplier = mock_supplier(cuenta_corriente=Decimal('0'))
+        movement = _create(service, supplier, EmptyMovementType.LOAD, (10, 4000))
+
+        service.delete_movement(movement.id)
+
+        deletion = _movements(service)[-1]
+        assert _summary(deletion) == (
+            AccountMovementType.EMPTIES_DELETE, Decimal('40000'), Decimal('-40000'), Decimal('0'),
+        )
+        assert deletion.origin == {'movimiento_vacio': movement}
+

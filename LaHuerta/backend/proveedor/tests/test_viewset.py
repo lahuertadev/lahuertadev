@@ -1,4 +1,5 @@
 import pytest
+from decimal import Decimal
 from unittest.mock import Mock
 
 from rest_framework.test import APIRequestFactory
@@ -6,10 +7,13 @@ from rest_framework.request import Request
 from rest_framework.parsers import JSONParser
 
 from proveedor.views import SupplierViewSet
+from proveedor.service import SupplierService
 from proveedor.interfaces import ISupplierRepository
 from contacto.exceptions import ContactNotFoundException
 from core.tests.factories import make_market, make_supplier
 from core.tests.mocks import mock_contact, mock_market, mock_supplier
+from proveedor.constants import AccountMovementType
+from proveedor.tests.fakes import make_account_service
 
 
 def _mock_supplier(contacts=None, mercado=None, **overrides):
@@ -78,9 +82,6 @@ class FakeSupplierRepo(ISupplierRepository):
     def delete_supplier(self, supplier):
         self._items.pop(supplier.id, None)
 
-    def update_balance(self, supplier):
-        return supplier
-
     def get_related_records(self, supplier):
         return self._related_records.get(supplier.id, [])
 
@@ -92,7 +93,14 @@ def factory():
 
 @pytest.fixture
 def viewset():
-    return SupplierViewSet(repository=FakeSupplierRepo(), contact_service=Mock())
+    repository = FakeSupplierRepo()
+    account_service, _ = make_account_service()
+    service = SupplierService(supplier_repository=repository, contact_service=Mock(), account_service=account_service)
+    return SupplierViewSet(repository=repository, service=service)
+
+
+def _movements(viewset):
+    return viewset.service.account_service.account_repository.movements
 
 
 # ------------------------- LIST ----------------------------
@@ -412,7 +420,7 @@ def test_create_syncs_contacts(factory, viewset):
     response = viewset.create(Request(factory.post('/supplier/', payload, format='json'), parsers=[JSONParser()]))
 
     assert response.status_code == 201
-    owner_field, supplier, contacts = viewset.contact_service.sync_contacts.call_args.args
+    owner_field, supplier, contacts = viewset.service.contact_service.sync_contacts.call_args.args
     assert owner_field == 'proveedor'
     assert supplier.id == response.data['id']
     assert [dict(contact) for contact in contacts] == [
@@ -433,7 +441,7 @@ def test_create_without_contacts(factory, viewset, contacts):
 
     assert response.status_code == 400
     assert 'contactos' in response.data
-    viewset.contact_service.sync_contacts.assert_not_called()
+    viewset.service.contact_service.sync_contacts.assert_not_called()
 
 
 @pytest.mark.django_db
@@ -451,7 +459,7 @@ def test_update_syncs_contacts(factory, viewset):
     response = viewset.update(Request(factory.put(f'/supplier/{supplier.id}/', payload, format='json'), parsers=[JSONParser()]), pk=supplier.id)
 
     assert response.status_code == 200
-    owner_field, synced_supplier, contacts = viewset.contact_service.sync_contacts.call_args.args
+    owner_field, synced_supplier, contacts = viewset.service.contact_service.sync_contacts.call_args.args
     assert (owner_field, synced_supplier) == ('proveedor', supplier)
     assert [dict(contact) for contact in contacts] == [{'id': 1, 'numero': '1199998888'}]
 
@@ -460,7 +468,7 @@ def test_update_syncs_contacts(factory, viewset):
 def test_update_with_contact_of_other_owner(factory, viewset):
     mercado = make_market(descripcion='Belgrano')
     supplier = viewset.supplier_repository._add(nombre='Prov', mercado=mock_market(id=mercado.id, descripcion='Belgrano'))
-    viewset.contact_service.sync_contacts.side_effect = ContactNotFoundException('Contacto no encontrado.')
+    viewset.service.contact_service.sync_contacts.side_effect = ContactNotFoundException('Contacto no encontrado.')
     payload = {'nombre': 'Prov', 'puesto': 3, 'contactos': [{'id': 99, 'numero': '1199998888'}], 'nombre_fantasia': 'NF', 'mercado': mercado.id}
 
     response = viewset.update(Request(factory.put(f'/supplier/{supplier.id}/', payload, format='json'), parsers=[JSONParser()]), pk=supplier.id)
@@ -476,4 +484,77 @@ def test_partial_update_without_contacts_does_not_sync(factory, viewset):
     response = viewset.partial_update(Request(factory.patch(f'/supplier/{supplier.id}/', {'puesto': 9}, format='json'), parsers=[JSONParser()]), pk=supplier.id)
 
     assert response.status_code == 200
-    viewset.contact_service.sync_contacts.assert_not_called()
+    viewset.service.contact_service.sync_contacts.assert_not_called()
+
+
+# ------------------------- CUENTA CORRIENTE ----------------
+def _supplier_payload(mercado, **overrides):
+    return {
+        'nombre': 'Prov CC',
+        'puesto': 5,
+        'contactos': [{'numero': '1234567'}],
+        'nombre_fantasia': 'NF',
+        'mercado': mercado.id,
+        **overrides,
+    }
+
+
+@pytest.mark.django_db
+def test_create_con_saldo_registra_el_saldo_inicial(factory, viewset):
+    mercado = make_market(descripcion='Belgrano')
+
+    request = factory.post('/supplier/', _supplier_payload(mercado, cuenta_corriente='1500.00'), format='json')
+    response = viewset.create(Request(request, parsers=[JSONParser()]))
+
+    assert response.status_code == 201
+    assert response.data['cuenta_corriente'] == '1500.00'
+    [movement] = _movements(viewset)
+    assert movement.tipo == AccountMovementType.INITIAL_BALANCE
+    assert (movement.saldo_anterior, movement.importe, movement.saldo_posterior) == (
+        Decimal('0'), Decimal('1500.00'), Decimal('1500.00'),
+    )
+    assert movement.origin == {}
+
+
+@pytest.mark.django_db
+def test_create_sin_saldo_no_registra_movimiento(factory, viewset):
+    mercado = make_market(descripcion='Belgrano')
+
+    request = factory.post('/supplier/', _supplier_payload(mercado), format='json')
+    response = viewset.create(Request(request, parsers=[JSONParser()]))
+
+    assert response.status_code == 201
+    assert _movements(viewset) == []
+
+
+@pytest.mark.django_db
+def test_update_del_saldo_registra_un_ajuste_por_la_diferencia(factory, viewset):
+    mercado = make_market(descripcion='Belgrano')
+    supplier = viewset.supplier_repository._add(
+        cuenta_corriente=Decimal('1000.00'), mercado=mock_market(id=mercado.id, descripcion='Belgrano'),
+    )
+
+    request = factory.put(f'/supplier/{supplier.id}/', _supplier_payload(mercado, cuenta_corriente='700.00'), format='json')
+    response = viewset.update(Request(request, parsers=[JSONParser()]), pk=supplier.id)
+
+    assert response.status_code == 200
+    assert supplier.cuenta_corriente == Decimal('700.00')
+    [movement] = _movements(viewset)
+    assert movement.tipo == AccountMovementType.MANUAL_ADJUSTMENT
+    assert (movement.saldo_anterior, movement.importe, movement.saldo_posterior) == (
+        Decimal('1000.00'), Decimal('-300.00'), Decimal('700.00'),
+    )
+
+
+@pytest.mark.django_db
+def test_update_con_el_mismo_saldo_no_registra_movimiento(factory, viewset):
+    mercado = make_market(descripcion='Belgrano')
+    supplier = viewset.supplier_repository._add(
+        cuenta_corriente=Decimal('1000.00'), mercado=mock_market(id=mercado.id, descripcion='Belgrano'),
+    )
+
+    request = factory.patch(f'/supplier/{supplier.id}/', {'cuenta_corriente': '1000.00'}, format='json')
+    response = viewset.partial_update(Request(request, parsers=[JSONParser()]), pk=supplier.id)
+
+    assert response.status_code == 200
+    assert _movements(viewset) == []

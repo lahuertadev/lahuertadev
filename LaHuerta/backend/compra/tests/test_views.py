@@ -552,3 +552,72 @@ def test_list_informa_los_pagos_vigentes_de_cada_compra(factory):
     response = BuyViewSet().list(Request(factory.get('/buy/', {'proveedor_id': supplier.id}), parsers=[JSONParser()]))
 
     assert response.data[0]['current_payments'] == [{'id': current.id, 'importe_aplicado': Decimal('400.00')}]
+
+
+# ── Tests: movimientos de cuenta corriente en el detalle ──────────────────────
+
+def _post_buy(factory, data):
+    view = BuyViewSet.as_view({'post': 'create'})
+    request = factory.post('/buy/', data, format='json')
+    force_authenticate(request, user=Mock(is_authenticated=True))
+    return view(request)
+
+
+def _buy_detail(factory, buy_id):
+    view = BuyViewSet.as_view({'get': 'retrieve'})
+    request = factory.get(f'/buy/{buy_id}/')
+    force_authenticate(request, user=Mock(is_authenticated=True))
+    return view(request, pk=buy_id).data
+
+
+def _movement_summary(movements):
+    return [(m['tipo'], m['saldo_anterior'], m['importe'], m['saldo_posterior']) for m in movements]
+
+
+@pytest.mark.django_db
+class TestBuyAccountMovements:
+
+    def test_el_detalle_muestra_la_cuenta_corriente_antes_y_despues_de_la_compra(self, factory, db_setup):
+        supplier = db_setup['supplier_a']
+        supplier.cuenta_corriente = Decimal('2730000.00')
+        supplier.save()
+
+        created = _post_buy(factory, {
+            'proveedor': supplier.id, 'fecha': '2026-12-02', 'items': [_item(db_setup['product_1'], '450000.00')],
+        })
+        detail = _buy_detail(factory, created.data['id'])
+
+        assert _movement_summary(detail['account_movements']) == [
+            ('COMPRA', '2730000.00', '450000.00', '3180000.00'),
+        ]
+        movement = detail['account_movements'][0]
+        assert movement['descripcion'] == 'Compra'
+        assert movement['fecha'] == '2026-12-02'
+        assert movement['numero_cheque'] is None
+        assert _balance(supplier) == Decimal('3180000.00')
+
+    def test_la_anulacion_se_suma_como_otro_movimiento_sin_cambiar_el_de_la_compra(self, factory, db_setup):
+        supplier = db_setup['supplier_a']
+        created = _post_buy(factory, {
+            'proveedor': supplier.id, 'fecha': '2026-12-02', 'items': [_item(db_setup['product_1'], '1000.00')],
+        })
+
+        _cancel(factory, created.data['id'])
+        detail = _buy_detail(factory, created.data['id'])
+
+        assert _movement_summary(detail['account_movements']) == [
+            ('COMPRA', '0.00', '1000.00', '1000.00'),
+            ('ANULACION_COMPRA', '1000.00', '-1000.00', '0.00'),
+        ]
+
+    def test_una_compra_cargada_sin_movimientos_registrados_no_tiene_movimientos(self, factory):
+        buy = make_purchase()
+
+        assert _buy_detail(factory, buy.id)['account_movements'] == []
+
+    def test_el_listado_no_expone_los_movimientos(self, factory):
+        make_purchase()
+
+        response = BuyViewSet().list(Request(factory.get('/buy/'), parsers=[JSONParser()]))
+
+        assert 'account_movements' not in response.data[0]

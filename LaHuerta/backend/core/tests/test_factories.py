@@ -29,6 +29,7 @@ ALL_FACTORIES = [
     factories.make_purchase,
     factories.make_purchase_payment,
     factories.make_empty_movement,
+    factories.make_supplier_account_movement,
     factories.make_check,
     factories.make_own_check,
     factories.make_own_check_use,

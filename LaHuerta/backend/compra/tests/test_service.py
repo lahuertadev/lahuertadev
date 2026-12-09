@@ -1,5 +1,7 @@
+import datetime
 import pytest
 from decimal import Decimal
+from django.utils import timezone
 
 from compra.service import BuyService
 from compra.interfaces import IBuyRepository
@@ -11,7 +13,8 @@ from compra.exceptions import (
 )
 from compra_producto.interfaces import IBuyProductRepository
 from core.tests.mocks import mock_purchase, mock_supplier
-from proveedor.interfaces import ISupplierRepository
+from proveedor.constants import AccountMovementType
+from proveedor.tests.fakes import make_account_service
 
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
@@ -125,30 +128,13 @@ class FakeBuyProductRepo(IBuyProductRepository):
         self.replaced.append((buy, products))
 
 
-class FakeSupplierRepo(ISupplierRepository):
-    def __init__(self):
-        self.updated = []
-
-    def get_all_suppliers(self, searchQuery=None, mercado=None): pass
-    def get_supplier_by_id(self, id): pass
-    def create_supplier(self, data): pass
-    def modify_supplier(self, supplier, data): pass
-    def delete_supplier(self, supplier): pass
-
-    def update_balance(self, supplier):
-        self.updated.append(supplier.cuenta_corriente)
-
-    def get_related_records(self, supplier):
-        return []
-
-
 # ── Helpers ────────────────────────────────────────────────────────────────────
 
 def _make_service():
     return BuyService(
         buy_repository=FakeBuyRepo(),
         buy_product_repository=FakeBuyProductRepo(),
-        supplier_repository=FakeSupplierRepo(),
+        account_service=make_account_service()[0],
     )
 
 
@@ -186,7 +172,7 @@ class TestCreateBuy:
         })
 
         assert supplier.cuenta_corriente == Decimal('800.00')
-        assert len(service.supplier_repository.updated) == 1
+        assert len(service.account_service.account_repository.updated) == 1
 
     def test_create_sin_senia_cc_refleja_importe_completo(self):
         service = _make_service()
@@ -305,11 +291,11 @@ class TestUpdateBuy:
             proveedor=supplier, fecha='2024-01-01',
             importe=Decimal('1000.00'), senia=Decimal('0'),
         )
-        calls_before = len(service.supplier_repository.updated)
+        calls_before = len(service.account_service.account_repository.updated)
 
         service.update_buy(compra.id, {'fecha': '2024-03-01'})
 
-        assert len(service.supplier_repository.updated) == calls_before
+        assert len(service.account_service.account_repository.updated) == calls_before
 
 
 # ── Tests: cancel_buy ──────────────────────────────────────────────────────────
@@ -337,7 +323,7 @@ class TestCancelBuy:
 
         # deuda neta = $1000 - $200 de seña = $800 → la CC vuelve a $0
         assert buy.proveedor.cuenta_corriente == Decimal('0')
-        assert service.supplier_repository.updated == [Decimal('0')]
+        assert service.account_service.account_repository.updated == [Decimal('0')]
 
     def test_con_pagos_la_cuenta_corriente_queda_a_favor(self):
         # Compra de $500.000 con un pago vigente de $300.000: la CC era $200.000 y queda en -$300.000,
@@ -470,3 +456,99 @@ class TestCreateBulkBuys:
 
         assert created == []
         assert failed == []
+
+
+# ── Tests: movimientos de cuenta corriente ────────────────────────────────────
+
+def _movements(service):
+    return service.account_service.account_repository.movements
+
+
+def _summary(movement):
+    return (movement.tipo, movement.saldo_anterior, movement.importe, movement.saldo_posterior)
+
+
+class TestAccountMovements:
+
+    def _create(self, service, supplier, sign='0'):
+        return service.create_buy({
+            'proveedor': supplier,
+            'fecha': datetime.date(2026, 12, 2),
+            'senia': Decimal(sign),
+            'items': _make_products(450000),
+        })
+
+    def test_create_registra_la_compra_con_su_deuda_neta(self):
+        service = _make_service()
+        supplier = mock_supplier(cuenta_corriente=Decimal('2730000.00'))
+
+        buy = self._create(service, supplier, sign='50000')
+
+        [movement] = _movements(service)
+        assert _summary(movement) == (
+            AccountMovementType.PURCHASE, Decimal('2730000.00'), Decimal('400000'), Decimal('3130000.00'),
+        )
+        assert movement.fecha == datetime.date(2026, 12, 2)
+        assert movement.origin == {'compra': buy}
+
+    def test_create_pagada_entera_con_senia_no_registra_movimiento(self):
+        service = _make_service()
+        supplier = mock_supplier(cuenta_corriente=Decimal('100.00'))
+
+        self._create(service, supplier, sign='450000')
+
+        assert _movements(service) == []
+        assert supplier.cuenta_corriente == Decimal('100.00')
+
+    def test_update_registra_la_diferencia_como_edicion(self):
+        service = _make_service()
+        supplier = mock_supplier(cuenta_corriente=Decimal('0'))
+        buy = self._create(service, supplier)
+
+        service.update_buy(buy.id, {'items': _make_products(500000)})
+
+        edit = _movements(service)[-1]
+        assert _summary(edit) == (
+            AccountMovementType.PURCHASE_EDIT, Decimal('450000'), Decimal('50000'), Decimal('500000'),
+        )
+        assert edit.fecha == timezone.localdate()
+        assert edit.origin == {'compra': buy}
+
+    def test_update_sin_cambio_de_deuda_no_registra_movimiento(self):
+        service = _make_service()
+        buy = self._create(service, mock_supplier(cuenta_corriente=Decimal('0')))
+
+        service.update_buy(buy.id, {'fecha': datetime.date(2026, 12, 3)})
+
+        assert len(_movements(service)) == 1
+
+    def test_update_con_cambio_de_proveedor_registra_un_movimiento_en_cada_uno(self):
+        service = _make_service()
+        old_supplier = mock_supplier(cuenta_corriente=Decimal('0'))
+        new_supplier = mock_supplier(cuenta_corriente=Decimal('100.00'))
+        buy = self._create(service, old_supplier)
+
+        service.update_buy(buy.id, {'proveedor': new_supplier})
+
+        _, taken_out, added = _movements(service)
+        assert taken_out.proveedor is old_supplier
+        assert _summary(taken_out) == (
+            AccountMovementType.PURCHASE_EDIT, Decimal('450000'), Decimal('-450000'), Decimal('0'),
+        )
+        assert added.proveedor is new_supplier
+        assert _summary(added) == (
+            AccountMovementType.PURCHASE_EDIT, Decimal('100.00'), Decimal('450000'), Decimal('450100.00'),
+        )
+
+    def test_cancel_registra_la_anulacion(self):
+        service = _make_service()
+        buy = self._create(service, mock_supplier(cuenta_corriente=Decimal('0')), sign='50000')
+
+        service.cancel_buy(buy.id, 'Se cargó dos veces')
+
+        cancellation = _movements(service)[-1]
+        assert _summary(cancellation) == (
+            AccountMovementType.PURCHASE_CANCEL, Decimal('400000'), Decimal('-400000'), Decimal('0'),
+        )
+        assert cancellation.fecha == timezone.localdate()
+        assert cancellation.origin == {'compra': buy}
