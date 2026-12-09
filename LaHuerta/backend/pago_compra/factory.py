@@ -3,13 +3,12 @@ def build_purchase_payment_service():
     from cheque.repositories import CheckRepository
     from cheque.service import CheckService
     from cheque_propio.repositories import OwnCheckRepository
-    from proveedor.repositories import SupplierRepository
+    from proveedor.factory import build_supplier_account_service
     from .service import PurchasePaymentService
 
     check_repo = CheckRepository()
     check_service = CheckService(check_repo)
     own_check_repo = OwnCheckRepository()
     payment_repo = PurchasePaymentRepository()
-    supplier_repo = SupplierRepository()
 
-    return PurchasePaymentService(payment_repo, check_repo, check_service, supplier_repo, own_check_repo)
+    return PurchasePaymentService(payment_repo, check_repo, check_service, build_supplier_account_service(), own_check_repo)

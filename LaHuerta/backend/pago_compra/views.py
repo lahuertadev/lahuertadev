@@ -21,6 +21,9 @@ from .exceptions import (
     PaymentCancelledPurchaseException,
 )
 from .factory import build_purchase_payment_service
+from proveedor.interfaces import ISupplierAccountRepository
+from proveedor.repositories import SupplierAccountRepository
+from proveedor.serializers import SupplierAccountMovementSerializer
 from cheque.exceptions import CheckNotFoundException, CheckAlreadyEndorsedException, CheckInvalidStateException
 from cheque_propio.exceptions import OwnCheckNotFoundException
 
@@ -32,9 +35,11 @@ class PurchasePaymentViewSet(viewsets.ViewSet):
     Gestión de pagos de compras a proveedores.
     '''
 
-    def __init__(self, repository: IPurchasePaymentRepository = None, service=None, **kwargs):
+    def __init__(self, repository: IPurchasePaymentRepository = None, service=None,
+                 account_repository: ISupplierAccountRepository = None, **kwargs):
         super().__init__(**kwargs)
         self.repository = repository or PurchasePaymentRepository()
+        self.account_repository = account_repository or SupplierAccountRepository()
         self.service = service or build_purchase_payment_service()
 
     def list(self, request):
@@ -68,8 +73,11 @@ class PurchasePaymentViewSet(viewsets.ViewSet):
             if not payment:
                 raise PurchasePaymentNotFoundException('Pago de compra no encontrado.')
 
-            serializer = PurchasePaymentResponseSerializer(payment)
-            return Response(serializer.data, status=status.HTTP_200_OK)
+            data = PurchasePaymentResponseSerializer(payment).data
+            data['account_movements'] = SupplierAccountMovementSerializer(
+                self.account_repository.get_by_purchase_payment(payment), many=True,
+            ).data
+            return Response(data, status=status.HTTP_200_OK)
 
         except PurchasePaymentNotFoundException as e:
             return Response({'detail': str(e)}, status=status.HTTP_404_NOT_FOUND)
