@@ -21,6 +21,9 @@ from .exceptions import (
     BuySupplierChangeBlockedException,
 )
 from .factory import build_buy_service
+from proveedor.interfaces import ISupplierAccountRepository
+from proveedor.repositories import SupplierAccountRepository
+from proveedor.serializers import SupplierAccountMovementSerializer
 
 logger = logging.getLogger(__name__)
 
@@ -30,9 +33,11 @@ class BuyViewSet(viewsets.ViewSet):
     Gestión de compras a proveedores.
     '''
 
-    def __init__(self, repository: IBuyRepository = None, service: BuyService = None, **kwargs):
+    def __init__(self, repository: IBuyRepository = None, service: BuyService = None,
+                 account_repository: ISupplierAccountRepository = None, **kwargs):
         super().__init__(**kwargs)
         self.repository = repository or BuyRepository()
+        self.account_repository = account_repository or SupplierAccountRepository()
         self.service = service or build_buy_service(
             buy_repository=self.repository
         )
@@ -66,7 +71,7 @@ class BuyViewSet(viewsets.ViewSet):
 
     def retrieve(self, request, pk=None):
         '''
-        Devuelve el detalle de una compra con sus ítems y sus pagos.
+        Devuelve el detalle de una compra con sus ítems, sus pagos y sus movimientos de cuenta corriente.
         '''
         try:
             buy = self.repository.get_by_id(pk)
@@ -74,8 +79,11 @@ class BuyViewSet(viewsets.ViewSet):
             if not buy:
                 raise BuyNotFoundException('Compra no encontrada.')
 
-            serializer = BuyDetailResponseSerializer(buy)
-            return Response(serializer.data, status=status.HTTP_200_OK)
+            data = BuyDetailResponseSerializer(buy).data
+            data['account_movements'] = SupplierAccountMovementSerializer(
+                self.account_repository.get_by_buy(buy), many=True,
+            ).data
+            return Response(data, status=status.HTTP_200_OK)
 
         except BuyNotFoundException as e:
             return Response({'detail': str(e)}, status=status.HTTP_404_NOT_FOUND)
