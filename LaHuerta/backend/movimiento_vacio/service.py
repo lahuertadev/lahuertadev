@@ -1,9 +1,11 @@
 from django.db import transaction
+from django.utils import timezone
 from decimal import Decimal
 from .interfaces import IEmptyMovementRepository
 from .exceptions import EmptyMovementNotFoundException
 from .constants import EmptyMovementType
-from proveedor.interfaces import ISupplierRepository
+from proveedor.constants import AccountMovementType
+from proveedor.service import SupplierAccountService
 
 
 class EmptyMovementService:
@@ -11,10 +13,10 @@ class EmptyMovementService:
     def __init__(
         self,
         empty_movement_repository: IEmptyMovementRepository,
-        supplier_repository: ISupplierRepository,
+        account_service: SupplierAccountService,
     ):
         self.empty_movement_repository = empty_movement_repository
-        self.supplier_repository = supplier_repository
+        self.account_service = account_service
 
     @transaction.atomic
     def create_movement(self, data: dict):
@@ -32,8 +34,14 @@ class EmptyMovementService:
 
         self.empty_movement_repository.create_containers(movement, containers)
 
-        supplier.cuenta_corriente += self._balance_effect(movement.tipo, amount)
-        self.supplier_repository.update_balance(supplier)
+        movement_type = (
+            AccountMovementType.EMPTIES_RETURN if movement.tipo == EmptyMovementType.RETURN
+            else AccountMovementType.EMPTIES_LOAD
+        )
+        self.account_service.record_movement(
+            supplier, movement_type, self._balance_effect(movement.tipo, amount), movement.fecha,
+            movimiento_vacio=movement,
+        )
 
         return movement
 
@@ -62,7 +70,7 @@ class EmptyMovementService:
 
         new_effect = self._balance_effect(movement.tipo, movement.importe)
 
-        self._adjust_supplier_balance(old_supplier, new_supplier, old_effect, new_effect)
+        self._adjust_supplier_balance(movement, old_supplier, new_supplier, old_effect, new_effect)
 
         movement.proveedor = new_supplier
         self.empty_movement_repository.save(movement)
@@ -75,11 +83,12 @@ class EmptyMovementService:
         if not movement:
             raise EmptyMovementNotFoundException('Movimiento de vacíos no encontrado.')
 
-        supplier = movement.proveedor
-
-        # Revertir el efecto que tuvo el movimiento sobre la CC.
-        supplier.cuenta_corriente -= self._balance_effect(movement.tipo, movement.importe)
-        self.supplier_repository.update_balance(supplier)
+        # Revierte el efecto en la CC; los movimientos del vale quedan sin origen.
+        self.account_service.record_movement(
+            movement.proveedor, AccountMovementType.EMPTIES_DELETE,
+            -self._balance_effect(movement.tipo, movement.importe), timezone.localdate(),
+            movimiento_vacio=movement,
+        )
 
         # Eliminación de renglones automática por CASCADE
         self.empty_movement_repository.delete(movement)
@@ -103,16 +112,16 @@ class EmptyMovementService:
         amount = Decimal(str(amount))
         return -amount if movement_type == EmptyMovementType.RETURN else amount
 
-    def _adjust_supplier_balance(self, old_supplier, new_supplier, old_effect: Decimal, new_effect: Decimal) -> None:
+    def _adjust_supplier_balance(self, movement, old_supplier, new_supplier, old_effect: Decimal, new_effect: Decimal) -> None:
+        '''Registra la edición en la CC: la diferencia, o el efecto entero en cada proveedor si cambió.'''
+        today = timezone.localdate()
+        edit = AccountMovementType.EMPTIES_EDIT
+
         if old_supplier != new_supplier:
-            old_supplier.cuenta_corriente -= old_effect
-            self.supplier_repository.update_balance(old_supplier)
-
-            new_supplier.cuenta_corriente += new_effect
-            self.supplier_repository.update_balance(new_supplier)
-
+            self.account_service.record_movement(old_supplier, edit, -old_effect, today, movimiento_vacio=movement)
+            self.account_service.record_movement(new_supplier, edit, new_effect, today, movimiento_vacio=movement)
             return
 
-        if old_effect != new_effect:
-            old_supplier.cuenta_corriente += new_effect - old_effect
-            self.supplier_repository.update_balance(old_supplier)
+        self.account_service.record_movement(
+            old_supplier, edit, new_effect - old_effect, today, movimiento_vacio=movement,
+        )
