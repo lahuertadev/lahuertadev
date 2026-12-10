@@ -199,6 +199,33 @@ class TestCreateBuy:
         assert len(service.buy_product_repository.created) == 1
 
 
+    def test_create_solo_con_el_importe_usa_ese_importe_y_no_crea_productos(self):
+        service = _make_service()
+        supplier = mock_supplier(cuenta_corriente=Decimal('3500000.00'))
+
+        compra = service.create_buy({
+            'proveedor': supplier,
+            'fecha': '2026-12-10',
+            'importe': Decimal('2000000.00'),
+            'senia': Decimal('200000.00'),
+            'items': [],
+        })
+
+        assert compra.importe == Decimal('2000000.00')
+        assert compra.senia == Decimal('200000.00')
+        assert service.buy_product_repository.created == []
+        assert supplier.cuenta_corriente == Decimal('5300000.00')
+
+    def test_create_solo_con_el_importe_sin_items_en_los_datos(self):
+        service = _make_service()
+        supplier = mock_supplier(cuenta_corriente=Decimal('0'))
+
+        compra = service.create_buy({'proveedor': supplier, 'fecha': '2026-12-10', 'importe': Decimal('500.00')})
+
+        assert compra.importe == Decimal('500.00')
+        assert supplier.cuenta_corriente == Decimal('500.00')
+
+
 # ── Tests: update_buy ──────────────────────────────────────────────────────────
 
 @pytest.mark.django_db
@@ -296,6 +323,48 @@ class TestUpdateBuy:
         service.update_buy(compra.id, {'fecha': '2024-03-01'})
 
         assert len(service.account_service.account_repository.updated) == calls_before
+
+
+    def test_update_con_importe_pasa_a_solo_total_y_quita_el_detalle(self):
+        service = _make_service()
+        supplier = mock_supplier(cuenta_corriente=Decimal('1000.00'))
+        compra = service.buy_repository.create(
+            proveedor=supplier, fecha='2024-01-01',
+            importe=Decimal('1000.00'), senia=Decimal('0'),
+        )
+
+        service.update_buy(compra.id, {'importe': Decimal('1500.00')})
+
+        assert compra.importe == Decimal('1500.00')
+        assert service.buy_product_repository.replaced == [(compra, [])]
+        assert supplier.cuenta_corriente == Decimal('1500.00')
+
+    def test_update_con_items_recalcula_el_importe_y_reemplaza_el_detalle(self):
+        service = _make_service()
+        supplier = mock_supplier(cuenta_corriente=Decimal('1000.00'))
+        compra = service.buy_repository.create(
+            proveedor=supplier, fecha='2024-01-01',
+            importe=Decimal('1000.00'), senia=Decimal('0'),
+        )
+        products = _make_products(300, 200)
+
+        service.update_buy(compra.id, {'items': products})
+
+        assert compra.importe == Decimal('500.00')
+        assert service.buy_product_repository.replaced == [(compra, products)]
+
+    def test_update_sin_importe_ni_items_no_toca_el_detalle(self):
+        service = _make_service()
+        supplier = mock_supplier(cuenta_corriente=Decimal('1000.00'))
+        compra = service.buy_repository.create(
+            proveedor=supplier, fecha='2024-01-01',
+            importe=Decimal('1000.00'), senia=Decimal('0'),
+        )
+
+        service.update_buy(compra.id, {'senia': Decimal('100.00')})
+
+        assert compra.importe == Decimal('1000.00')
+        assert service.buy_product_repository.replaced == []
 
 
 # ── Tests: cancel_buy ──────────────────────────────────────────────────────────
