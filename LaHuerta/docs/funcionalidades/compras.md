@@ -17,9 +17,9 @@ Registrar las compras que La Huerta realiza a sus proveedores: el importe total 
 1. El usuario accede a **Compras** desde el menú principal.
 2. Ve el listado de compras con número, fecha, proveedor, bultos, seña e importe.
 3. Hace clic en **Nueva compra** y elige el tipo de carga: **Carga simple** (un proveedor para una fecha) o **Carga masiva** (ver más abajo).
-4. En la carga simple, busca el proveedor escribiendo su nombre o puesto y lo elige de la lista, e ingresa la fecha, el **importe** total de la compra y la seña (opcional). En la carga masiva cada fila tiene el mismo buscador.
+4. En la carga simple, busca el proveedor escribiendo su nombre o puesto y lo elige de la lista, e ingresa la fecha, el **importe** total de la compra y la seña (vacía si no se dejó; ya no hay interruptor "¿Se dejó seña?"). En la carga masiva cada fila tiene el mismo buscador.
 5. Debajo de los datos se ve una franja con el **Total de la compra** (importe menos seña) y la **Cuenta corriente del proveedor** antes → después de la compra. Al editar una compra sin cambiar el proveedor, el saldo después suma solo la diferencia con la deuda que la compra ya tenía; si se cambia el proveedor, se ve el del proveedor nuevo con la deuda entera.
-6. Opcional: al final del formulario, **¿Cargar detalle de productos?** en Sí abre la tabla de ítems (producto, cantidad, tipo de venta y precio por bulto). El formulario calcula el subtotal por ítem y el importe pasa a ser de solo lectura, calculado con los productos. Si se vuelve a No, la compra se guarda solo con el importe.
+6. Opcional: al lado de la seña, **¿Cargar detalle de productos?** en Sí abre la tabla de ítems (producto, cantidad, tipo de venta y precio por bulto). El formulario calcula el subtotal por ítem y el importe pasa a ser de solo lectura, calculado con los productos. Si se vuelve a No, la compra se guarda solo con el importe.
 7. Confirma. El sistema guarda la compra, actualiza la cuenta corriente del proveedor y redirige al listado.
 8. Desde el listado puede editar o anular una compra existente (ver [Anular una compra](#anular-una-compra)).
 
