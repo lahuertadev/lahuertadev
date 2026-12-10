@@ -16,6 +16,8 @@ import SupplierAutocomplete from '../../../components/SupplierAutocomplete';
 import ProductAutocomplete from '../../../components/ProductAutocomplete';
 import EmptiesNotice from './EmptiesNotice';
 import BalancePreview from '../../proveedor/shared/BalancePreview';
+import BalanceSummary from '../../proveedor/shared/BalanceSummary';
+import ReadonlyField from '../../../components/ReadonlyField';
 import { EMPTY_ITEM, calculateItemSubtotal, calculateBlockTotals, getExistingBuyWarning } from './buyBlockUtils';
 import { getMainPhone } from '../../../utils/phone';
 
@@ -28,12 +30,14 @@ const labelCls = 'block text-[0.6875rem] font-bold text-on-surface-muted upperca
 const mobileLabelCls = 'block text-[0.6875rem] font-bold text-on-surface-muted uppercase tracking-wider mb-1';
 
 /**
- * BuyBlock — una compra a un proveedor: proveedor, seña y productos.
+ * BuyBlock — una compra a un proveedor: proveedor, importe, seña y, si se quiere, el detalle de productos.
+ * En la carga simple la compra se carga con el importe total; el detalle de productos es opcional
+ * (interruptor al final) y con él el importe se calcula. La carga masiva siempre usa el detalle.
  * Los vacíos no se cargan acá: se registran aparte (Proveedores → Vacíos).
  * Componente controlado, compartido por la carga simple y la carga masiva.
  *
  * Props:
- *   block               — { supplier, hasSign, sign, items } (ver createEmptyBlock)
+ *   block               — { supplier, hasSign, sign, hasDetail, amount, items } (ver createEmptyBlock)
  *   onChange            — (updater: prevBlock => nextBlock) => void
  *   options             — { suppliers, products, saleTypes } (ver useBuyOptions)
  *   errors              — errores de validación del bloque (ver validateBlock)
@@ -199,9 +203,28 @@ const BuyBlock = ({
         </div>
       )}
 
-      {/* Fila 3: seña, con el interruptor Sí/No de todo el sitio (como en Clientes) y el importe al lado. */}
-      <div className={`grid grid-cols-1 md:grid-cols-3 gap-4 ${compact ? '' : 'mb-6'}`} data-tour="buy-sign">
-        <div className="flex flex-col gap-1">
+      {/* Fila 3: importe (en la carga simple) y seña, con el interruptor Sí/No de todo el sitio (como en Clientes). */}
+      <div className={`grid grid-cols-1 md:grid-cols-3 gap-4 ${compact ? '' : 'mb-6'}`}>
+        {!compact && (
+          <div data-tour="buy-amount" data-tour-complete={subtotal > 0}>
+            {block.hasDetail ? (
+              <ReadonlyField label="Importe" value={formatCurrency(subtotal)} helpText="Se calcula con el detalle de productos." />
+            ) : (
+              <div className="flex flex-col gap-1">
+                <label className={labelCls}>Importe<RequiredMark /></label>
+                <AmountInput
+                  name="importe"
+                  value={block.amount}
+                  onChange={(raw) => updateBlock({ amount: raw })}
+                  hasError={Boolean(errors.amount)}
+                />
+                {errors.amount && <p className="mt-1 text-xs text-red-500">{errors.amount}</p>}
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="flex flex-col gap-1" data-tour="buy-sign">
           <label className={labelCls}>¿Se dejó seña?</label>
           <div className="flex items-center justify-between h-11 bg-surface-low/50 px-4 rounded-lg">
             <span className="text-sm font-medium text-on-surface-muted">{block.hasSign ? 'Sí' : 'No'}</span>
@@ -227,7 +250,8 @@ const BuyBlock = ({
 
       </div>{/* fin sección Datos de la compra */}
 
-      {/* Sección: Productos */}
+      {/* Sección: Productos (en la carga simple, solo con el detalle activado) */}
+      {block.hasDetail && (
       <div className="space-y-4 mb-6">
         {sectionTitle('Productos', compact ? addItemButton : null)}
 
@@ -409,7 +433,8 @@ const BuyBlock = ({
           </div>
         )}
 
-        {/* Totales */}
+        {/* Totales (carga masiva) */}
+        {compact && (
         <div className="flex justify-end mt-3 pr-10">
           <div className="text-right space-y-1">
             {signValue > 0 && (
@@ -430,9 +455,10 @@ const BuyBlock = ({
             </div>
           </div>
         </div>
+        )}
 
-        {/* Cuenta corriente del proveedor: la compra le suma el total (importe menos seña). */}
-        {selectedSupplier && (
+        {/* Cuenta corriente del proveedor (carga masiva): la compra le suma el total (importe menos seña). */}
+        {compact && selectedSupplier && (
           <div className="flex justify-end mt-4">
             <BalancePreview
               className="w-full md:w-2/3 lg:w-1/2"
@@ -444,10 +470,41 @@ const BuyBlock = ({
         )}
       </div>
 
-      </div>{/* fin sección Productos */}
+      </div>
+      )}{/* fin sección Productos */}
+
+      {/* Carga simple: total de la compra y cuenta corriente del proveedor antes → después (importe menos seña). */}
+      {!compact && selectedSupplier && (
+        <BalanceSummary
+          className="mb-6"
+          totalLabel="Total de la compra"
+          total={total}
+          current={supplierBalance}
+          change={total - previousDebt}
+          helpText="A la izquierda, el saldo actual: lo que La Huerta le debe hoy al proveedor. A la derecha, el saldo con el que queda después de esta compra."
+        />
+      )}
 
       {/* En la carga masiva el aviso se muestra una sola vez, arriba de los bloques */}
       {!compact && <EmptiesNotice className="mb-6" />}
+
+      {/* Carga simple: el detalle de productos es opcional; con él, el importe se calcula. */}
+      {!compact && (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+          <div className="flex flex-col gap-1" data-tour="buy-detail">
+            <label className={labelCls}>¿Cargar detalle de productos?</label>
+            <div className="flex items-center justify-between h-11 bg-surface-low/50 px-4 rounded-lg">
+              <span className="text-sm font-medium text-on-surface-muted">{block.hasDetail ? 'Sí' : 'No'}</span>
+              <Switch
+                checked={block.hasDetail}
+                ariaLabel="¿Cargar detalle de productos?"
+                onChange={(checked) => updateBlock({ hasDetail: checked })}
+              />
+            </div>
+            <p className="text-xs text-on-surface-muted">Opcional. Si lo activás, el importe se calcula con los productos.</p>
+          </div>
+        </div>
+      )}
     </>
   );
 };

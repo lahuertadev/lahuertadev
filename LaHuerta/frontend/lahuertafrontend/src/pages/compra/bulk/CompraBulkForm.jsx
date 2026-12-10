@@ -5,6 +5,7 @@ import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import { buyBulkUrl } from '../../../constants/urls';
+import { HOME, PROVEEDORES } from '../../../constants/breadcrumbs';
 import { formatCurrency } from '../../../utils/currency';
 import { extractErrorMessage } from '../../../utils/errors';
 import { getTodayDate } from '../../../utils/date';
@@ -71,7 +72,8 @@ const CompraBulkForm = () => {
   const { showToast } = useToast();
   const nextKey = useRef(1);
 
-  const createEntry = () => ({ key: nextKey.current++, block: createEmptyBlock(), savedBuy: null, serverErrors: [] });
+  // La carga masiva sigue cargando cada compra con su detalle de productos.
+  const createEntry = () => ({ key: nextKey.current++, block: createEmptyBlock({ hasDetail: true }), savedBuy: null, serverErrors: [] });
 
   const [buyDate, setBuyDate] = useState(getTodayDate);
   const [entries, setEntries] = useState(() => [createEntry()]);
@@ -236,6 +238,13 @@ const CompraBulkForm = () => {
       />
 
       <BuyPageHeader
+        breadcrumbs={[
+          { label: HOME.label, path: HOME.path },
+          { label: PROVEEDORES.label, path: PROVEEDORES.path },
+          { label: 'Compras', path: '/buy' },
+          { label: 'Nueva compra', path: '/buy/create' },
+          { label: 'Carga masiva' },
+        ]}
         title="Carga masiva"
         subtitle="Varias compras a distintos proveedores para una misma fecha: cargá la fecha una vez y agregá un bloque por proveedor."
         onBack={() => navigate('/buy/create')}
@@ -367,6 +376,7 @@ const CompraBulkForm = () => {
         onConfirm={handleSave}
         confirmLabel={saving ? 'Guardando…' : `Confirmar ${pendingEntries.length} compra${pendingEntries.length !== 1 ? 's' : ''}`}
         confirmDisabled={saving || !isFormComplete}
+        onBack={() => navigate('/buy/create')}
       />
     </div>
   );

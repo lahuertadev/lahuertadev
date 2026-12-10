@@ -2,6 +2,10 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import BalanceSummary, { balanceAfter } from './BalanceSummary';
 
+beforeAll(() => {
+  window.matchMedia = (query) => ({ matches: false, media: query, addEventListener: jest.fn(), removeEventListener: jest.fn() });
+});
+
 test('muestra el total y la cuenta corriente antes y después', () => {
   render(<BalanceSummary totalLabel="Total de la compra" total={1800000} current="3500000.00" change={1800000} />);
 
@@ -15,6 +19,21 @@ test('un cambio negativo baja el saldo', () => {
   render(<BalanceSummary total={100000} current="250000.00" change={-100000} />);
 
   expect(screen.getByTestId('balance-summary-after')).toHaveTextContent('$150.000,00');
+});
+
+test('al cambiar el total anima los importes hasta el valor nuevo', async () => {
+  const { rerender } = render(<BalanceSummary total={1000} current="5000.00" change={1000} />);
+
+  rerender(<BalanceSummary total={2000} current="5000.00" change={2000} />);
+
+  expect(await screen.findByText('$2.000,00')).toBeInTheDocument();
+  expect(await screen.findByText('$7.000,00')).toBeInTheDocument();
+});
+
+test('el ícono de ayuda explica el saldo actual y el posterior', () => {
+  render(<BalanceSummary total={100} current="0" change={100} helpText="Saldo actual y después de esta compra." />);
+
+  expect(screen.getByLabelText('Saldo actual y después de esta compra.')).toBeInTheDocument();
 });
 
 test('sin datos muestra ceros', () => {

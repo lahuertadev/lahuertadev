@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { useNavigate, useParams } from 'react-router-dom';
 import { buyUrl } from '../../../constants/urls';
+import { HOME, PROVEEDORES } from '../../../constants/breadcrumbs';
 import { isCancelledBuy } from '../../../constants/buy';
 import { extractErrorMessage } from '../../../utils/errors';
 import { getTodayDate } from '../../../utils/date';
@@ -15,7 +16,7 @@ import FormActions from '../../../components/FormActions';
 import BackButton from '../../../components/BackButton';
 import useBuyOptions from '../shared/useBuyOptions';
 import useExistingBuySuppliers from '../shared/useExistingBuySuppliers';
-import { createEmptyBlock, validateBlock, getExistingBuyWarning, buildBuyPayload } from '../shared/buyBlockUtils';
+import { EMPTY_ITEM, createEmptyBlock, validateBlock, getExistingBuyWarning, buildBuyPayload } from '../shared/buyBlockUtils';
 import { TUTORIAL_EVENTS } from '../../../constants/tutorials';
 import { emitTutorialEvent } from '../../../utils/tutorial';
 
@@ -62,16 +63,22 @@ const CompraForm = () => {
         setFecha(buy.fecha);
         setOriginal({ supplierId: buy.proveedor.id, debt: (parseFloat(buy.importe) || 0) - (parseFloat(buy.senia) || 0) });
 
+        // Una compra con productos se edita con su detalle; una cargada solo con el total, con su importe.
+        const hasDetail = buy.items.length > 0;
         setBlock({
           supplier: { label: buy.proveedor.nombre, ...buy.proveedor },
           hasSign: parseFloat(buy.senia) > 0,
           sign: parseFloat(buy.senia) > 0 ? buy.senia : '',
-          items: buy.items.map((item) => ({
-            producto: { label: item.producto.descripcion, ...item.producto },
-            cantidad_producto: item.cantidad_producto,
-            tipo_venta: item.tipo_venta?.id ?? null,
-            precio: item.precio_bulto,
-          })),
+          hasDetail,
+          amount: hasDetail ? '' : buy.importe,
+          items: hasDetail
+            ? buy.items.map((item) => ({
+              producto: { label: item.producto.descripcion, ...item.producto },
+              cantidad_producto: item.cantidad_producto,
+              tipo_venta: item.tipo_venta?.id ?? null,
+              precio: item.precio_bulto,
+            }))
+            : [{ ...EMPTY_ITEM }],
         });
       })
       .catch(console.error);
@@ -135,7 +142,7 @@ const CompraForm = () => {
   };
 
   // El botón Confirmar queda habilitado recién cuando el formulario está completo:
-  // proveedor + fecha cargados y al menos un producto con cantidad y precio válidos.
+  // proveedor + fecha cargados y el importe, o al menos un producto con cantidad y precio válidos.
   const isFormComplete = Object.keys(validate()).length === 0;
 
   // ── Render ─────────────────────────────────────────────────────────
@@ -157,8 +164,16 @@ const CompraForm = () => {
       />
 
       <BuyPageHeader
+        breadcrumbs={[
+          { label: HOME.label, path: HOME.path },
+          { label: PROVEEDORES.label, path: PROVEEDORES.path },
+          { label: 'Compras', path: '/buy' },
+          ...(isEdit
+            ? [{ label: `N° ${String(id).padStart(8, '0')}`, path: `/buy/detail/${id}` }, { label: 'Editar' }]
+            : [{ label: 'Nueva compra', path: '/buy/create' }, { label: 'Carga simple' }]),
+        ]}
         title={isEdit ? `Editar compra #${String(id).padStart(8, '0')}` : 'Carga simple'}
-        subtitle={isEdit ? 'Modificá los datos o productos de la compra.' : 'Una compra a un proveedor para una fecha específica.'}
+        subtitle={isEdit ? 'Modificá los datos de la compra.' : 'Una compra a un proveedor para una fecha específica.'}
         onBack={() => navigate(backPath)}
       />
 
@@ -204,6 +219,7 @@ const CompraForm = () => {
         onConfirm={handleSave}
         confirmLabel={saving ? 'Guardando…' : 'Confirmar'}
         confirmDisabled={saving || !isFormComplete}
+        onBack={() => navigate(backPath)}
       />
     </div>
   );
