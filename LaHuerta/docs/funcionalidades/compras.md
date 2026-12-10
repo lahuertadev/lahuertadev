@@ -18,7 +18,7 @@ Registrar las compras que La Huerta realiza a sus proveedores, incluyendo los pr
 3. Hace clic en **Nueva compra** y elige el tipo de carga: **Carga simple** (un proveedor para una fecha) o **Carga masiva** (ver más abajo).
 4. En la carga simple, busca el proveedor escribiendo su nombre o puesto y lo elige de la lista; ingresa fecha, bultos y seña (opcional). En la carga masiva cada compra tiene el mismo buscador.
 5. Agrega productos a la tabla de ítems: selecciona producto, ingresa cantidad, precio por bulto y precio unitario.
-6. El formulario calcula el subtotal por ítem y el total general en tiempo real.
+6. El formulario calcula el subtotal por ítem y el total general en tiempo real. Debajo del total se ven el **Saldo actual** de la cuenta corriente del proveedor y el **Saldo después de la compra** (el actual más el total, que es el importe menos la seña). Al editar una compra sin cambiar el proveedor, el saldo después suma solo la diferencia con la deuda que la compra ya tenía; si se cambia el proveedor, se ve el del proveedor nuevo con la deuda entera.
 7. Confirma. El sistema guarda la compra, actualiza la cuenta corriente del proveedor y redirige al listado.
 8. Desde el listado puede editar o anular una compra existente (ver [Anular una compra](#anular-una-compra)).
 
@@ -38,13 +38,13 @@ Registrar las compras que La Huerta realiza a sus proveedores, incluyendo los pr
 - `/buy/create/simple` — Formulario de nueva compra (un proveedor)
 - `/buy/create/bulk` — Carga masiva de compras
 - `/buy/edit/:id` — Formulario de edición de compra (una compra anulada no se edita: la pantalla lo avisa y ofrece volver al detalle)
-- `/buy/detail/:id` — Detalle de compra: datos, importes, estado de pago, productos y **pagos** (cada pago con su fecha, tipo y lo que le aplicó a esta compra; si el pago cubre varias compras, también su importe total). Tocar un pago abre su detalle. Si la compra está anulada, arriba de todo se ve la sección **Anulación** (fecha y motivo) y no hay Editar ni Anular; los pagos se siguen listando como registro. En mobile, Anular está abajo, junto a Editar y Volver.
+- `/buy/detail/:id` — Detalle de compra: datos, importes, estado de pago, productos y **pagos** (cada pago con su fecha, tipo y lo que le aplicó a esta compra; si el pago cubre varias compras, también su importe total). Tocar un pago abre su detalle. Abajo, la sección **Cuenta corriente del proveedor** muestra cuánto la movió la compra: el alta, cada edición que cambió la deuda y la anulación, con la fecha, el importe con signo y el saldo antes y después (DEV-158); una compra cargada antes de DEV-158 no tiene movimientos y no muestra la sección. Si la compra está anulada, arriba de todo se ve la sección **Anulación** (fecha y motivo) y no hay Editar ni Anular; los pagos se siguen listando como registro. En mobile, Anular está abajo, junto a Editar y Volver.
 
 ## Endpoints involucrados
 - `GET /buy/` — Listado de compras vigentes con filtros opcionales (`supplier`: puesto exacto o parte del nombre; `proveedor_id`, `fecha_desde`, `fecha_hasta`, `importe_min`, `importe_max`; `payment_status`: `por_pagar` o `abonadas`, comparando el importe con la seña más lo aplicado por los pagos vigentes, o `anuladas`, que trae solo las anuladas). Cada compra trae `estado_compra`, `fecha_anulacion`, `motivo_anulacion` y `current_payments` (los pagos vigentes que la cubren, con lo que le aplica cada uno).
 - `POST /buy/` — Crear compra
 - `POST /buy/bulk/` — Crear varias compras para una misma fecha (carga masiva)
-- `GET /buy/:id/` — Detalle de compra, con `payments` (`id`, `fecha_pago`, `tipo_pago`, `importe_abonado`, `importe_aplicado`). El listado no trae los pagos.
+- `GET /buy/:id/` — Detalle de compra, con `payments` (`id`, `fecha_pago`, `tipo_pago`, `importe_abonado`, `importe_aplicado`) y `account_movements` (los movimientos de la cuenta corriente del proveedor que generó la compra, ver `proveedores.md`). El listado no trae los pagos ni los movimientos.
 - `PUT /buy/:id/` — Actualizar compra
 - `POST /buy/:id/cancel/` — Anular compra con `{ motivo }` (obligatorio, hasta 200 caracteres). 400 sin motivo o si ya está anulada; responde el detalle de la compra anulada. `PUT`/`PATCH` de una compra anulada devuelven 400. Ya no hay `DELETE`.
 
@@ -78,7 +78,7 @@ En el Mercado Central se compra en una misma fecha a varios proveedores (uno por
 ### Flujo de uso
 1. En **Nueva compra** se elige **Carga masiva**.
 2. Se ingresa la fecha una sola vez, arriba de todo. Todas las compras de la carga usan esa fecha.
-3. Se completa el primer bloque: proveedor, seña (opcional) y productos, igual que en la carga simple.
+3. Se completa el primer bloque: proveedor, seña (opcional) y productos, igual que en la carga simple, con el saldo actual del proveedor y el que le queda después de esa compra.
 4. Con **Agregar proveedor** se suma otro bloque, y así por cada proveedor de la planilla. Cada bloque se puede compactar con la flecha de su encabezado, que muestra el proveedor y el total de esa compra.
 5. Si el proveedor elegido ya tiene una compra en esa fecha, se avisa debajo del selector (sin bloquear).
 6. Se presiona **Confirmar N compras**. Antes de guardar, el sistema muestra una advertencia agrupada por proveedor si el proveedor ya tiene una compra cargada para esa fecha. El usuario puede volver a revisar o guardar igual.
@@ -103,8 +103,8 @@ Los vacíos **no se cargan en la compra**. Como el proveedor a veces los incluye
 Los formularios de compra (carga simple y masiva) muestran un aviso fijo recordándolo.
 
 ## Consideraciones
-- La cuenta corriente del proveedor (`cuenta_corriente`) se actualiza automáticamente en el backend con cada operación de compra.
-- Al editar una compra y cambiar el proveedor, el sistema ajusta el balance de ambos proveedores.
+- La cuenta corriente del proveedor (`cuenta_corriente`) se actualiza automáticamente en el backend con cada operación de compra, y cada cambio queda registrado como movimiento (DEV-158): **Compra** (importe menos seña; si la seña cubre todo, no hay movimiento), **Edición de compra** (la diferencia de deuda; si no cambió, no hay movimiento) y **Anulación de compra**.
+- Al editar una compra y cambiar el proveedor, el sistema ajusta el balance de ambos proveedores: registra una edición en cada uno (al anterior le saca la deuda y al nuevo se la suma).
 - Al anular una compra, su deuda neta (importe menos seña) se revierte en la cuenta corriente del proveedor. Antes (DEV-150) una compra que cubría algún pago no se podía eliminar; DEV-159 reemplaza ese bloqueo por la anulación.
 - Una compra anulada no tiene saldo pendiente. En el listado su estado se ve como "Anulada".
 - Un pago anulado deja de contar para lo pagado y el estado de la compra; el detalle lo sigue listando, tachado y con la etiqueta "Anulado".
