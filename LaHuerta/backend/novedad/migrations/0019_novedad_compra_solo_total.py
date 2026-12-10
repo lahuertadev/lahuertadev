@@ -11,8 +11,8 @@ def create_news(apps, schema_editor):
     Novedad.objects.create(
         titulo=TITLE,
         descripcion=(
-            'En la carga simple ya no hace falta cargar los productos: alcanza con el importe total de la compra. '
-            'Si querés registrar el detalle, activá «¿Cargar detalle de productos?» y el importe se calcula con ellos.'
+            'Al cargar compras, simples o masivas, ya no hace falta cargar los productos: alcanza con el importe total. '
+            'Si querés registrar el detalle, activá el detalle de productos y el importe se calcula con ellos.'
         ),
         fecha_publicacion=PUBLISHED_AT,
         vigente_hasta=PUBLISHED_AT + timedelta(days=30),
