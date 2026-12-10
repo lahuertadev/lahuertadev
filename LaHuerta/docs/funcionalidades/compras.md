@@ -7,8 +7,7 @@ Registrar las compras que La Huerta realiza a sus proveedores: el importe total 
 - Crear, editar y anular compras (una compra no se elimina: se anula y queda como registro, DEV-159).
 - Cargar de una vez varias compras a distintos proveedores para una misma fecha (carga masiva).
 - Listar compras con filtros por proveedor (puesto o nombre, como en Pagos de Compras), importe y rango de fechas.
-- En la carga simple una compra se carga **solo con el importe total** (lo que interesa es el total, no cómo se llega a él). El **detalle de productos es opcional** (DEV-158): con él, la compra tiene uno o más ítems con cantidad, precio por bulto y precio unitario, y el importe se calcula como `Σ(cantidad × precio_bulto)`.
-- La carga masiva sigue cargando cada compra con su detalle de productos.
+- Una compra se carga **solo con el importe total** (lo que interesa es el total, no cómo se llega a él), tanto en la carga simple como en la masiva. El **detalle de productos es opcional** (DEV-158): con él, la compra tiene uno o más ítems con cantidad, precio por bulto y precio unitario, y el importe se calcula como `Σ(cantidad × precio_bulto)`.
 - La deuda con el proveedor es el importe menos la seña.
 - Las compras cargadas antes de este cambio conservan sus productos.
 - La cuenta corriente del proveedor se ajusta automáticamente al crear, editar o anular una compra.
@@ -18,7 +17,7 @@ Registrar las compras que La Huerta realiza a sus proveedores: el importe total 
 1. El usuario accede a **Compras** desde el menú principal.
 2. Ve el listado de compras con número, fecha, proveedor, bultos, seña e importe.
 3. Hace clic en **Nueva compra** y elige el tipo de carga: **Carga simple** (un proveedor para una fecha) o **Carga masiva** (ver más abajo).
-4. En la carga simple, busca el proveedor escribiendo su nombre o puesto y lo elige de la lista, e ingresa la fecha, el **importe** total de la compra y la seña (opcional). En la carga masiva cada compra tiene el mismo buscador.
+4. En la carga simple, busca el proveedor escribiendo su nombre o puesto y lo elige de la lista, e ingresa la fecha, el **importe** total de la compra y la seña (opcional). En la carga masiva cada fila tiene el mismo buscador.
 5. Debajo de los datos se ve una franja con el **Total de la compra** (importe menos seña) y la **Cuenta corriente del proveedor** antes → después de la compra. Al editar una compra sin cambiar el proveedor, el saldo después suma solo la diferencia con la deuda que la compra ya tenía; si se cambia el proveedor, se ve el del proveedor nuevo con la deuda entera.
 6. Opcional: al final del formulario, **¿Cargar detalle de productos?** en Sí abre la tabla de ítems (producto, cantidad, tipo de venta y precio por bulto). El formulario calcula el subtotal por ítem y el importe pasa a ser de solo lectura, calculado con los productos. Si se vuelve a No, la compra se guarda solo con el importe.
 7. Confirma. El sistema guarda la compra, actualiza la cuenta corriente del proveedor y redirige al listado.
@@ -80,21 +79,24 @@ En el Mercado Central se compra en una misma fecha a varios proveedores (uno por
 ### Flujo de uso
 1. En **Nueva compra** se elige **Carga masiva**.
 2. Se ingresa la fecha una sola vez, arriba de todo. Todas las compras de la carga usan esa fecha.
-3. Se completa el primer bloque: proveedor, seña (opcional) y productos, igual que en la carga simple, con el saldo actual del proveedor y el que le queda después de esa compra.
-4. Con **Agregar proveedor** se suma otro bloque, y así por cada proveedor de la planilla. Cada bloque se puede compactar con la flecha de su encabezado, que muestra el proveedor y el total de esa compra.
-5. Si el proveedor elegido ya tiene una compra en esa fecha, se avisa debajo del selector (sin bloquear).
-6. Se presiona **Confirmar N compras**. Antes de guardar, el sistema muestra una advertencia agrupada por proveedor si el proveedor ya tiene una compra cargada para esa fecha. El usuario puede volver a revisar o guardar igual.
-7. Si todas se guardan, vuelve al listado de compras con un aviso de éxito.
-8. Si alguna falla, las que se guardaron quedan marcadas como **guardadas** (con su número de compra) y bloqueadas, y las que fallaron muestran su error. Se corrigen y se vuelve a confirmar: solo se envían las que faltan.
+3. Se completa la primera fila de la tabla: proveedor, **importe** total y seña (vacía si no se dejó). La fila muestra el total de la compra (importe menos seña) y la cuenta corriente del proveedor: el saldo actual → el que le queda después de esa compra.
+4. Opcional: el botón de lista de la fila (**Detalle de productos**) abre debajo la tabla de productos, igual que en la carga simple. Con el detalle, el importe se calcula con los productos y queda bloqueado. Se vuelve a tocar para quitarlo.
+5. Con **Agregar proveedor** se suma otra fila, y así por cada proveedor de la planilla. Abajo a la derecha, **Total de la carga** suma el total de todas las compras.
+   En mobile cada compra es una tarjeta con los mismos campos, el interruptor **¿Cargar detalle de productos?** y el resumen de la carga simple (total de la compra y cuenta corriente antes → después).
+6. Si el proveedor elegido ya tiene una compra en esa fecha, se avisa debajo del selector (sin bloquear).
+7. Se presiona **Confirmar N compras**. Antes de guardar, el sistema muestra una advertencia agrupada por proveedor si el proveedor ya tiene una compra cargada para esa fecha. El usuario puede volver a revisar o guardar igual.
+8. Si todas se guardan, vuelve al listado de compras con un aviso de éxito.
+9. Si alguna falla, las que se guardaron quedan marcadas como **guardadas** (con su número de compra) y bloqueadas, y las que fallaron muestran su error. Se corrigen y se vuelve a confirmar: solo se envían las que faltan.
 
 ### Validaciones importantes
 - La fecha es obligatoria y queda fija una vez que hay compras guardadas en la carga.
-- Un proveedor no puede repetirse en la misma carga: al elegirlo en un bloque, desaparece del selector de los demás.
+- Un proveedor no puede repetirse en la misma carga: al elegirlo en una fila, desaparece del selector de las demás.
+- Sin detalle de productos, el importe de cada compra es obligatorio y mayor a 0.
 - Un mismo producto puede cargarse para distintos proveedores, pero no dos veces para el mismo (igual que en la carga simple).
 - Cada compra se valida y guarda de forma independiente: un error en una no impide guardar las otras.
 
 ### Endpoint
-`POST /buy/bulk/` recibe `{ fecha, compras: [{ proveedor, senia, items }] }` (cada compra también acepta `importe` en lugar de `items`, con las mismas reglas que `POST /buy/`) y responde `{ creadas: [{ index, compra }], errores: [{ index, errores }] }`, donde `index` es la posición de la compra en la lista enviada.
+`POST /buy/bulk/` recibe `{ fecha, compras: [{ proveedor, senia, importe }] }` (con el detalle, cada compra lleva `items` en lugar de `importe`, con las mismas reglas que `POST /buy/`) y responde `{ creadas: [{ index, compra }], errores: [{ index, errores }] }`, donde `index` es la posición de la compra en la lista enviada.
 - `201` — se guardaron todas.
 - `207` — se guardaron algunas.
 - `400` — no se guardó ninguna, o la carga es inválida (sin fecha, sin compras o con un proveedor repetido).
@@ -111,5 +113,5 @@ Los formularios de compra (carga simple y masiva) muestran un aviso fijo record�
 - Una compra anulada no tiene saldo pendiente. En el listado su estado se ve como "Anulada".
 - Un pago anulado deja de contar para lo pagado y el estado de la compra; el detalle lo sigue listando, tachado y con la etiqueta "Anulado".
 - El precio unitario no afecta el cálculo del importe total; es un dato informativo para la gestión de precios de venta.
-- El tutorial de Compras recorre la carga simple con el importe; el paso **Detalle de productos** solo muestra el interruptor, sin activarlo.
+- El tutorial de Compras tiene dos caminos: en **Nueva compra** se elige la carga simple o la masiva y sigue por la elegida. Cada camino carga la compra con el importe; el paso **Detalle de productos** solo lo muestra, sin activarlo. Como hay pasos en las dos pantallas, el birrete también aparece adentro de la carga simple y de la masiva, para empezar o retomar el tutorial desde ahí.
 - Los vacíos **no forman parte de la compra** ni de su importe: impactan en la cuenta corriente del proveedor a través de sus propios movimientos (ver [vacios.md](vacios.md)).
