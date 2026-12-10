@@ -1,14 +1,16 @@
 # Compras
 
 ## Objetivo
-Registrar las compras que La Huerta realiza a sus proveedores, incluyendo los productos adquiridos, cantidades, precios y señas. Cada compra actualiza automáticamente la cuenta corriente del proveedor.
+Registrar las compras que La Huerta realiza a sus proveedores: el importe total y la seña, y si se quiere el detalle de productos con cantidades y precios. Cada compra actualiza automáticamente la cuenta corriente del proveedor.
 
 ## Alcance
 - Crear, editar y anular compras (una compra no se elimina: se anula y queda como registro, DEV-159).
 - Cargar de una vez varias compras a distintos proveedores para una misma fecha (carga masiva).
 - Listar compras con filtros por proveedor (puesto o nombre, como en Pagos de Compras), importe y rango de fechas.
-- Cada compra tiene uno o más ítems (productos) con cantidad, precio por bulto y precio unitario.
-- El importe final se calcula como: `Σ(cantidad × precio_bulto) - seña`.
+- En la carga simple una compra se carga **solo con el importe total** (lo que interesa es el total, no cómo se llega a él). El **detalle de productos es opcional** (DEV-158): con él, la compra tiene uno o más ítems con cantidad, precio por bulto y precio unitario, y el importe se calcula como `Σ(cantidad × precio_bulto)`.
+- La carga masiva sigue cargando cada compra con su detalle de productos.
+- La deuda con el proveedor es el importe menos la seña.
+- Las compras cargadas antes de este cambio conservan sus productos.
 - La cuenta corriente del proveedor se ajusta automáticamente al crear, editar o anular una compra.
 - El estado de pago (PENDIENTE, PARCIAL, ABONADO) y el saldo pendiente de cada compra salen de la seña más lo que le aplicaron sus pagos. Un pago puede cubrir varias compras: a cada una le cuenta solo lo que le aplicó (DEV-150, ver `pagos-compras.md`).
 
@@ -16,20 +18,20 @@ Registrar las compras que La Huerta realiza a sus proveedores, incluyendo los pr
 1. El usuario accede a **Compras** desde el menú principal.
 2. Ve el listado de compras con número, fecha, proveedor, bultos, seña e importe.
 3. Hace clic en **Nueva compra** y elige el tipo de carga: **Carga simple** (un proveedor para una fecha) o **Carga masiva** (ver más abajo).
-4. En la carga simple, busca el proveedor escribiendo su nombre o puesto y lo elige de la lista; ingresa fecha, bultos y seña (opcional). En la carga masiva cada compra tiene el mismo buscador.
-5. Agrega productos a la tabla de ítems: selecciona producto, ingresa cantidad, precio por bulto y precio unitario.
-6. El formulario calcula el subtotal por ítem y el total general en tiempo real. Debajo del total se ven el **Saldo actual** de la cuenta corriente del proveedor y el **Saldo después de la compra** (el actual más el total, que es el importe menos la seña). Al editar una compra sin cambiar el proveedor, el saldo después suma solo la diferencia con la deuda que la compra ya tenía; si se cambia el proveedor, se ve el del proveedor nuevo con la deuda entera.
+4. En la carga simple, busca el proveedor escribiendo su nombre o puesto y lo elige de la lista, e ingresa la fecha, el **importe** total de la compra y la seña (opcional). En la carga masiva cada compra tiene el mismo buscador.
+5. Debajo de los datos se ve una franja con el **Total de la compra** (importe menos seña) y la **Cuenta corriente del proveedor** antes → después de la compra. Al editar una compra sin cambiar el proveedor, el saldo después suma solo la diferencia con la deuda que la compra ya tenía; si se cambia el proveedor, se ve el del proveedor nuevo con la deuda entera.
+6. Opcional: al final del formulario, **¿Cargar detalle de productos?** en Sí abre la tabla de ítems (producto, cantidad, tipo de venta y precio por bulto). El formulario calcula el subtotal por ítem y el importe pasa a ser de solo lectura, calculado con los productos. Si se vuelve a No, la compra se guarda solo con el importe.
 7. Confirma. El sistema guarda la compra, actualiza la cuenta corriente del proveedor y redirige al listado.
 8. Desde el listado puede editar o anular una compra existente (ver [Anular una compra](#anular-una-compra)).
 
 ## Validaciones importantes
 - Debe seleccionarse un proveedor.
 - La fecha es obligatoria.
-- Los bultos deben ser un número entero mayor a 0.
-- Al menos un producto es requerido.
-- No se puede repetir el mismo producto en una misma compra.
+- Sin detalle de productos, el importe es obligatorio y mayor a 0.
+- Con detalle de productos, al menos un producto es requerido y no se puede repetir el mismo producto en una misma compra.
+- El backend recibe el importe o los productos, nunca los dos: con productos el importe se calcula.
 - Si el proveedor ya tiene una compra cargada en esa fecha, se muestra un aviso debajo del proveedor y otra vez al confirmar. No es bloqueante: se puede guardar igual. Al editar, la propia compra no cuenta.
-- Cantidad y precio por bulto son obligatorios por ítem.
+- Con detalle, cantidad y precio por bulto son obligatorios por ítem.
 - El precio unitario es opcional.
 
 ## Pantallas involucradas
@@ -37,15 +39,15 @@ Registrar las compras que La Huerta realiza a sus proveedores, incluyendo los pr
 - `/buy/create` — Elección del tipo de carga (simple o masiva)
 - `/buy/create/simple` — Formulario de nueva compra (un proveedor)
 - `/buy/create/bulk` — Carga masiva de compras
-- `/buy/edit/:id` — Formulario de edición de compra (una compra anulada no se edita: la pantalla lo avisa y ofrece volver al detalle)
+- `/buy/edit/:id` — Formulario de edición de compra. Una compra con productos se abre con el detalle activado; una cargada solo con el total, con su importe. Si se guarda con el detalle desactivado, la compra pasa a ser solo por el total y pierde los productos que tenía. Una compra anulada no se edita: la pantalla lo avisa y ofrece volver al detalle.
 - `/buy/detail/:id` — Detalle de compra: datos, importes, estado de pago, productos y **pagos** (cada pago con su fecha, tipo y lo que le aplicó a esta compra; si el pago cubre varias compras, también su importe total). Tocar un pago abre su detalle. Abajo, la sección **Cuenta corriente del proveedor** muestra cuánto la movió la compra: el alta, cada edición que cambió la deuda y la anulación, con la fecha, el importe con signo y el saldo antes y después (DEV-158); una compra cargada antes de DEV-158 no tiene movimientos y no muestra la sección. Si la compra está anulada, arriba de todo se ve la sección **Anulación** (fecha y motivo) y no hay Editar ni Anular; los pagos se siguen listando como registro. En mobile, Anular está abajo, junto a Editar y Volver.
 
 ## Endpoints involucrados
 - `GET /buy/` — Listado de compras vigentes con filtros opcionales (`supplier`: puesto exacto o parte del nombre; `proveedor_id`, `fecha_desde`, `fecha_hasta`, `importe_min`, `importe_max`; `payment_status`: `por_pagar` o `abonadas`, comparando el importe con la seña más lo aplicado por los pagos vigentes, o `anuladas`, que trae solo las anuladas). Cada compra trae `estado_compra`, `fecha_anulacion`, `motivo_anulacion` y `current_payments` (los pagos vigentes que la cubren, con lo que le aplica cada uno).
-- `POST /buy/` — Crear compra
+- `POST /buy/` — Crear compra con `{ proveedor, fecha, senia, importe }` (solo el total) o `{ proveedor, fecha, senia, items }` (con detalle; el importe se calcula). Con los dos, o con ninguno, responde 400.
 - `POST /buy/bulk/` — Crear varias compras para una misma fecha (carga masiva)
 - `GET /buy/:id/` — Detalle de compra, con `payments` (`id`, `fecha_pago`, `tipo_pago`, `importe_abonado`, `importe_aplicado`) y `account_movements` (los movimientos de la cuenta corriente del proveedor que generó la compra, ver `proveedores.md`). El listado no trae los pagos ni los movimientos.
-- `PUT /buy/:id/` — Actualizar compra
+- `PUT /buy/:id/` — Actualizar compra. Con `items` se reemplaza el detalle y se recalcula el importe; con `importe` (sin `items`) la compra pasa a ser solo por el total y se le borra el detalle; sin ninguno de los dos, el importe y el detalle no cambian.
 - `POST /buy/:id/cancel/` — Anular compra con `{ motivo }` (obligatorio, hasta 200 caracteres). 400 sin motivo o si ya está anulada; responde el detalle de la compra anulada. `PUT`/`PATCH` de una compra anulada devuelven 400. Ya no hay `DELETE`.
 
 ## Anular una compra
@@ -92,7 +94,7 @@ En el Mercado Central se compra en una misma fecha a varios proveedores (uno por
 - Cada compra se valida y guarda de forma independiente: un error en una no impide guardar las otras.
 
 ### Endpoint
-`POST /buy/bulk/` recibe `{ fecha, compras: [{ proveedor, senia, items }] }` y responde `{ creadas: [{ index, compra }], errores: [{ index, errores }] }`, donde `index` es la posición de la compra en la lista enviada.
+`POST /buy/bulk/` recibe `{ fecha, compras: [{ proveedor, senia, items }] }` (cada compra también acepta `importe` en lugar de `items`, con las mismas reglas que `POST /buy/`) y responde `{ creadas: [{ index, compra }], errores: [{ index, errores }] }`, donde `index` es la posición de la compra en la lista enviada.
 - `201` — se guardaron todas.
 - `207` — se guardaron algunas.
 - `400` — no se guardó ninguna, o la carga es inválida (sin fecha, sin compras o con un proveedor repetido).
@@ -109,4 +111,5 @@ Los formularios de compra (carga simple y masiva) muestran un aviso fijo record�
 - Una compra anulada no tiene saldo pendiente. En el listado su estado se ve como "Anulada".
 - Un pago anulado deja de contar para lo pagado y el estado de la compra; el detalle lo sigue listando, tachado y con la etiqueta "Anulado".
 - El precio unitario no afecta el cálculo del importe total; es un dato informativo para la gestión de precios de venta.
+- El tutorial de Compras recorre la carga simple con el importe; el paso **Detalle de productos** solo muestra el interruptor, sin activarlo.
 - Los vacíos **no forman parte de la compra** ni de su importe: impactan en la cuenta corriente del proveedor a través de sus propios movimientos (ver [vacios.md](vacios.md)).
