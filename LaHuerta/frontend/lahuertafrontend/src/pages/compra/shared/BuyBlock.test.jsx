@@ -6,7 +6,7 @@ const SUPPLIER = { id: 7, label: 'Ricardo', nombre: 'Ricardo', puesto: 27, cuent
 const OPTIONS = { suppliers: [SUPPLIER], products: [], saleTypes: [] };
 const ITEMS = [{ producto: { id: 1, label: 'Tomate' }, cantidad_producto: '2', tipo_venta: null, precio: '500' }];
 // Compra de $1.000 con $200 de seña: suma $800 a la cuenta.
-const TOTAL_ONLY_BLOCK = { supplier: SUPPLIER, hasSign: true, sign: '200', hasDetail: false, amount: '1000', items: ITEMS };
+const TOTAL_ONLY_BLOCK = { supplier: SUPPLIER, sign: '200', hasDetail: false, amount: '1000', items: ITEMS };
 // La misma compra con el detalle de productos (2 bultos a $500).
 const DETAIL_BLOCK = { ...TOTAL_ONLY_BLOCK, hasDetail: true, amount: '' };
 

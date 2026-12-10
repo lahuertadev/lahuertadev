@@ -11,14 +11,14 @@ describe('createEmptyBlock', () => {
     expect(createEmptyBlock()).toMatchObject({ hasDetail: false, amount: '' });
   });
 
-  test('puede arrancar con el detalle de productos (carga masiva)', () => {
+  test('puede arrancar con el detalle de productos', () => {
     expect(createEmptyBlock({ hasDetail: true }).hasDetail).toBe(true);
   });
 });
 
 describe('calculateBlockTotals', () => {
   test('sin detalle el importe es el cargado y la seña se descuenta del total', () => {
-    expect(calculateBlockTotals(totalOnly({ hasSign: true, sign: '200' }))).toEqual({ subtotal: 1000, signValue: 200, total: 800 });
+    expect(calculateBlockTotals(totalOnly({ sign: '200' }))).toEqual({ subtotal: 1000, signValue: 200, total: 800 });
   });
 
   test('con detalle el importe es la suma de los productos, aunque haya un importe cargado', () => {
@@ -43,7 +43,7 @@ describe('validateBlock', () => {
 
 describe('buildBuyPayload', () => {
   test('sin detalle manda el importe y no los productos', () => {
-    expect(buildBuyPayload(totalOnly({ hasSign: true, sign: '200', items: [ITEM] }))).toEqual({
+    expect(buildBuyPayload(totalOnly({ sign: '200', items: [ITEM] }))).toEqual({
       proveedor: 7, senia: 200, importe: 1000,
     });
   });
