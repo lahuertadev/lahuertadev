@@ -15,6 +15,7 @@ import Switch from '../../../components/Switch';
 import SupplierAutocomplete from '../../../components/SupplierAutocomplete';
 import ProductAutocomplete from '../../../components/ProductAutocomplete';
 import EmptiesNotice from './EmptiesNotice';
+import BalancePreview from '../../proveedor/shared/BalancePreview';
 import { EMPTY_ITEM, calculateItemSubtotal, calculateBlockTotals, getExistingBuyWarning } from './buyBlockUtils';
 import { getMainPhone } from '../../../utils/phone';
 
@@ -40,6 +41,8 @@ const mobileLabelCls = 'block text-[0.6875rem] font-bold text-on-surface-muted u
  *   title               — título de la primera sección
  *   dateField           — nodo opcional que se renderiza al lado del proveedor (ej. la fecha en la carga simple)
  *   existingBuyDate     — fecha en la que el proveedor elegido ya tiene otra compra (muestra un aviso, no bloquea)
+ *   previousDebt        — deuda de la compra que ya está en la cuenta corriente del proveedor elegido
+ *                         (al editarla sin cambiar el proveedor); el saldo después suma solo la diferencia
  *   compact             — versión para la carga masiva: sin título de la primera sección, títulos de
  *                         sección chicos y sin los datos del proveedor (los muestra la card que lo contiene)
  */
@@ -52,6 +55,7 @@ const BuyBlock = ({
   title = 'Datos de la compra',
   dateField = null,
   existingBuyDate = null,
+  previousDebt = 0,
   compact = false,
 }) => {
   const isMobile = useMediaQuery('(max-width:600px)');
@@ -60,6 +64,9 @@ const BuyBlock = ({
   const { suppliers, products, saleTypes } = options;
   const { items, supplier: selectedSupplier } = block;
   const { subtotal, signValue, total } = calculateBlockTotals(block);
+  // Saldo del proveedor como lo trae el listado de proveedores (al editar, el de la compra puede ser el mismo).
+  const supplierBalance = selectedSupplier
+    && (suppliers.find((s) => s.id === selectedSupplier.id) || selectedSupplier).cuenta_corriente;
 
   const updateBlock = useCallback((changes) => onChange((prev) => ({ ...prev, ...changes })), [onChange]);
   const updateItems = useCallback((updater) => onChange((prev) => ({ ...prev, items: updater(prev.items) })), [onChange]);
@@ -423,6 +430,18 @@ const BuyBlock = ({
             </div>
           </div>
         </div>
+
+        {/* Cuenta corriente del proveedor: la compra le suma el total (importe menos seña). */}
+        {selectedSupplier && (
+          <div className="flex justify-end mt-4">
+            <BalancePreview
+              className="w-full md:w-2/3 lg:w-1/2"
+              current={supplierBalance}
+              change={total - previousDebt}
+              afterLabel="Saldo después de la compra"
+            />
+          </div>
+        )}
       </div>
 
       </div>{/* fin sección Productos */}

@@ -29,6 +29,8 @@ const CompraForm = () => {
 
   const [fecha, setFecha] = useState(getTodayDate);
   const [block, setBlock] = useState(createEmptyBlock);
+  // Al editar: proveedor y deuda (importe menos seña) con que se cargó la compra, que ya están en su cuenta corriente.
+  const [original, setOriginal] = useState(null);
   const existingSupplierIds = useExistingBuySuppliers(fecha, id);
   const hasExistingBuy = Boolean(block.supplier) && existingSupplierIds.includes(block.supplier.id);
 
@@ -58,6 +60,7 @@ const CompraForm = () => {
         }
 
         setFecha(buy.fecha);
+        setOriginal({ supplierId: buy.proveedor.id, debt: (parseFloat(buy.importe) || 0) - (parseFloat(buy.senia) || 0) });
 
         setBlock({
           supplier: { label: buy.proveedor.nombre, ...buy.proveedor },
@@ -165,6 +168,7 @@ const CompraForm = () => {
         options={options}
         errors={errors}
         existingBuyDate={hasExistingBuy ? fecha : null}
+        previousDebt={original && block.supplier?.id === original.supplierId ? original.debt : 0}
         dateField={
           <div data-tour="buy-date">
             <BasicDatePicker

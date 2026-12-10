@@ -26,34 +26,16 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import ShoppingCartIcon from '@mui/icons-material/ShoppingCartOutlined';
 import ErrorIcon from '@mui/icons-material/ErrorOutline';
 import { BADGE_COLORS } from '../../../constants/badgeColors';
+import DetailSection, { DetailField, detailLabelCls } from '../../../components/DetailSection';
+import AccountMovements from '../../proveedor/shared/AccountMovements';
 
-const labelCls = 'block text-[0.6875rem] font-bold text-on-surface-muted uppercase tracking-wider mb-1.5';
-
-const SectionCard = ({ icon, title, children, cols = 3 }) => (
-  <section className="space-y-3">
-    <div className="flex items-center gap-2 px-1">
-      <span className="text-blue-lahuerta">{icon}</span>
-      <h2 className="text-base font-semibold text-on-surface">{title}</h2>
-    </div>
-    <div className={`bg-surface-card p-6 rounded-xl shadow-sm border border-border-subtle grid grid-cols-1 md:grid-cols-${cols} gap-6`}>
-      {children}
-    </div>
-  </section>
-);
-
-const Field = ({ label, value }) => (
-  <div className="flex flex-col gap-1">
-    <span className={labelCls}>{label}</span>
-    <span className="text-sm text-on-surface">{value || '—'}</span>
-  </div>
-);
 
 // Estado del cheque con el mismo formato y colores que en los listados de Cheques y Cheques emitidos.
 const CheckStateBadge = ({ state, config }) => {
   const cfg = config[state] || { label: state, ...BADGE_COLORS.gray };
   return (
     <div className="flex flex-col gap-1">
-      <span className={labelCls}>Estado</span>
+      <span className={detailLabelCls}>Estado</span>
       <Badge color={cfg} label={cfg.label || '—'} />
     </div>
   );
@@ -159,25 +141,25 @@ const PurchasePaymentDetail = () => {
       )}
 
       {/* 1. Proveedor */}
-      <SectionCard icon={<BusinessIcon sx={{ fontSize: 20 }} />} title="Proveedor">
-        <Field label="Nombre" value={supplierName} />
-        <Field label="Puesto" value={payment.proveedor?.puesto} />
-      </SectionCard>
+      <DetailSection icon={<BusinessIcon sx={{ fontSize: 20 }} />} title="Proveedor">
+        <DetailField label="Nombre" value={supplierName} />
+        <DetailField label="Puesto" value={payment.proveedor?.puesto} />
+      </DetailSection>
 
       {/* 2. Datos del Pago */}
-      <SectionCard icon={<PaymentsIcon sx={{ fontSize: 20 }} />} title="Datos del Pago">
-        <Field label="Fecha de pago" value={formatDate(payment.fecha_pago)} />
+      <DetailSection icon={<PaymentsIcon sx={{ fontSize: 20 }} />} title="Datos del Pago">
+        <DetailField label="Fecha de pago" value={formatDate(payment.fecha_pago)} />
         <div className="flex flex-col gap-1">
-          <span className={labelCls}>Importe</span>
+          <span className={detailLabelCls}>Importe</span>
           <span className={`text-sm font-semibold ${cancelled ? 'line-through text-on-surface-muted' : 'text-on-surface'}`}>
             {formatCurrency(payment.importe_abonado)}
           </span>
         </div>
         <div className="flex flex-col gap-1">
-          <span className={labelCls}>Tipo de pago</span>
+          <span className={detailLabelCls}>Tipo de pago</span>
           <Badge color={typeColors} label={payment.tipo_pago?.descripcion || '—'} />
         </div>
-      </SectionCard>
+      </DetailSection>
 
       {checksNotice && (
         <p className="flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-600 dark:text-red-400">
@@ -188,7 +170,7 @@ const PurchasePaymentDetail = () => {
 
       {/* 3. Compras que cubre el pago y lo que queda a cuenta. Una compra anulada se muestra tachada, como
           registro: lo que el pago le aplicaba quedó a cuenta (DEV-159). */}
-      <SectionCard icon={<ShoppingCartIcon sx={{ fontSize: 20 }} />} title={buys.length > 1 ? `Compras (${buys.length})` : 'Compra'} cols={1}>
+      <DetailSection icon={<ShoppingCartIcon sx={{ fontSize: 20 }} />} title={buys.length > 1 ? `Compras (${buys.length})` : 'Compra'} cols={1}>
         {buys.length === 0 ? (
           <div className="flex flex-col gap-2">
             <OnAccountBadge />
@@ -203,7 +185,7 @@ const PurchasePaymentDetail = () => {
                 // ancho y las otras dos debajo. Si está anulada, la etiqueta va con lo aplicado, que explica.
                 <div key={buy.id} className="grid grid-cols-2 md:grid-cols-3 gap-6 pb-4 border-b border-border-subtle last:border-b-0 last:pb-0">
                   <div className="col-span-2 md:col-span-1 flex flex-col gap-1">
-                    <span className={labelCls}>Compra</span>
+                    <span className={detailLabelCls}>Compra</span>
                     <button
                       type="button"
                       onClick={() => navigate(`/buy/detail/${buy.id}`)}
@@ -213,9 +195,9 @@ const PurchasePaymentDetail = () => {
                     </button>
                     <span className="text-xs text-on-surface-muted">{formatDate(buy.fecha)}</span>
                   </div>
-                  <Field label="Importe de la compra" value={formatCurrency(buy.importe)} />
+                  <DetailField label="Importe de la compra" value={formatCurrency(buy.importe)} />
                   <div className="flex flex-col items-start gap-1">
-                    <span className={labelCls}>Aplicado en este pago</span>
+                    <span className={detailLabelCls}>Aplicado en este pago</span>
                     {/* La etiqueta va al lado del importe; si no entra (mobile), baja sola a la línea siguiente. */}
                     <span className="flex flex-wrap items-center gap-2">
                       <span className={`text-sm font-semibold whitespace-nowrap ${buyCancelled ? 'line-through text-on-surface-muted' : 'text-on-surface'}`}>
@@ -239,39 +221,42 @@ const PurchasePaymentDetail = () => {
             )}
           </div>
         )}
-      </SectionCard>
+      </DetailSection>
 
       {/* 4. Cheques de clientes endosados en el pago */}
       {payment.cheques?.length > 0 && (
-        <SectionCard icon={<CreditCardIcon sx={{ fontSize: 20 }} />} title={payment.cheques.length > 1 ? `Cheques (${payment.cheques.length})` : 'Cheque'} cols={1}>
+        <DetailSection icon={<CreditCardIcon sx={{ fontSize: 20 }} />} title={payment.cheques.length > 1 ? `Cheques (${payment.cheques.length})` : 'Cheque'} cols={1}>
           {payment.cheques.map((check, index) => (
             <div key={check.id ?? `deleted-${index}`} className="grid grid-cols-2 md:grid-cols-4 gap-6 pb-6 border-b border-border-subtle last:border-b-0 last:pb-0">
-              <Field label="N° de cheque" value={check.numero} />
-              <Field label="Banco" value={check.banco} />
-              <Field label="Importe" value={formatCurrency(check.importe)} />
+              <DetailField label="N° de cheque" value={check.numero} />
+              <DetailField label="Banco" value={check.banco} />
+              <DetailField label="Importe" value={formatCurrency(check.importe)} />
               <CheckStateBadge state={check.estado} config={CLIENT_CHECK_STATES} />
             </div>
           ))}
-        </SectionCard>
+        </DetailSection>
       )}
 
       {/* 5. Cheques emitidos del pago: como los de clientes, cada uno se usa entero */}
       {payment.cheques_propios?.length > 0 && (
-        <SectionCard
+        <DetailSection
           icon={<CreditCardIcon sx={{ fontSize: 20 }} />}
           title={payment.cheques_propios.length > 1 ? `Cheques propios (${payment.cheques_propios.length})` : 'Cheque propio'}
           cols={1}
         >
           {payment.cheques_propios.map((ownCheck) => (
             <div key={ownCheck.id} className="grid grid-cols-2 md:grid-cols-4 gap-6 pb-6 border-b border-border-subtle last:border-b-0 last:pb-0">
-              <Field label="N° de cheque" value={ownCheck.numero} />
-              <Field label="Banco" value={ownCheck.banco} />
-              <Field label="Importe" value={formatCurrency(ownCheck.importe)} />
+              <DetailField label="N° de cheque" value={ownCheck.numero} />
+              <DetailField label="Banco" value={ownCheck.banco} />
+              <DetailField label="Importe" value={formatCurrency(ownCheck.importe)} />
               <CheckStateBadge state={ownCheck.estado} config={OWN_CHECK_STATES} />
             </div>
           ))}
-        </SectionCard>
+        </DetailSection>
       )}
+
+      {/* 6. Cuenta corriente del proveedor: el pago, sus ediciones, la anulación y los cheques que se cayeron (DEV-158). */}
+      <AccountMovements movements={payment.account_movements} />
 
       {/* Acciones: mismo layout que FormActions (abajo a la derecha; en mobile apiladas a lo ancho, la principal arriba).
           Un pago anulado no se edita ni se vuelve a anular. */}

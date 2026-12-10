@@ -10,7 +10,7 @@ import { TUTORIAL_EVENTS } from '../../../constants/tutorials';
 import { emitTutorialEvent } from '../../../utils/tutorial';
 import Toast from '../../../components/Toast';
 import SupplierAutocomplete from '../../../components/SupplierAutocomplete';
-import ReadonlyField from '../../../components/ReadonlyField';
+import BalancePreview from '../../proveedor/shared/BalancePreview';
 import { useToast } from '../../../context/ToastContext';
 import BasicDatePicker from '../../../components/DatePicker';
 import AmountInput from '../../../components/AmountInput';
@@ -286,11 +286,10 @@ const PurchasePaymentForm = () => {
                 <FieldError error={errors.supplier} touched={touched.supplier} />
               </div>
               {selectedSupplier && (
-                <ReadonlyField
-                  label="Saldo en cuenta corriente"
-                  value={formatCurrency(selectedSupplier.cuenta_corriente)}
-                  highlight
-                  helpText="Lo que La Huerta le debe hoy al proveedor, incluido su saldo inicial. El pago se descuenta de este saldo."
+                <BalancePreview
+                  current={selectedSupplier.cuenta_corriente}
+                  change={-(parseFloat(paymentAmount) || 0)}
+                  afterLabel="Saldo después del pago"
                 />
               )}
             </SectionCard>
