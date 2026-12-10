@@ -30,11 +30,11 @@ class BuyService:
 
     @transaction.atomic
     def create_buy(self, data: dict):
-        products = data.pop('items')
+        products = data.pop('items', None) or []
         supplier = data['proveedor']
         sign = Decimal(str(data.get('senia', 0)))
 
-        amount = self._calculate_subtotal(products)
+        amount = self._calculate_subtotal(products) if products else Decimal(str(data['importe']))
 
         buy = self.buy_repository.create(
             proveedor=supplier,
@@ -43,7 +43,8 @@ class BuyService:
             senia=sign,
         )
 
-        self.buy_product_repository.create_products(buy, products)
+        if products:
+            self.buy_product_repository.create_products(buy, products)
 
         self.account_service.record_movement(
             supplier, AccountMovementType.PURCHASE, amount - sign, buy.fecha, compra=buy,
@@ -93,11 +94,16 @@ class BuyService:
 
         products = data.get('items', None)
 
-        if products is not None:
-            # Importe es siempre el total bruto de la factura (sin descontar seña).
+        # Importe es siempre el total bruto de la factura (sin descontar seña).
+        if products:
             new_importe = self._calculate_subtotal(products)
             compra.importe = new_importe
             self.buy_product_repository.replace_products(compra, products)
+        elif 'importe' in data:
+            # Solo el total: la compra deja de tener detalle de productos.
+            new_importe = Decimal(str(data['importe']))
+            compra.importe = new_importe
+            self.buy_product_repository.replace_products(compra, [])
         else:
             new_importe = old_importe
 

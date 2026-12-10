@@ -1,3 +1,4 @@
+from decimal import Decimal
 from rest_framework import serializers
 from .models import Compra
 from .service import BuyService
@@ -28,6 +29,18 @@ def validate_unique_products(items):
         raise serializers.ValidationError(
             f'No se puede agregar el mismo producto más de una vez en la compra. '
             f'Productos duplicados: {duplicated_list}.'
+        )
+
+
+def validate_amount_or_items(amount, items):
+    '''
+    Una compra se carga con el importe total o con el detalle de productos, no con los dos:
+    con productos el importe se calcula.
+    '''
+    if amount is not None and items:
+        raise serializers.ValidationError(
+            'Cargá el importe de la compra o el detalle de productos, no los dos: '
+            'con productos el importe se calcula.'
         )
 
 
@@ -107,20 +120,26 @@ class BuyDetailResponseSerializer(BuyResponseSerializer):
 
 class BuyCreateSerializer(serializers.Serializer):
     '''
-    DTO para crear una compra (POST).
-    El importe se calcula automáticamente: Σ(cantidad_producto × precio_bulto) - senia.
+    DTO para crear una compra (POST): con el importe total o con el detalle de productos.
+    Con productos el importe se calcula: Σ(cantidad_producto × precio_bulto).
     '''
     proveedor = serializers.PrimaryKeyRelatedField(queryset=Proveedor.objects.all())
     fecha = serializers.DateField()
+    importe = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=Decimal('0.01'), required=False)
     senia = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=0, required=False, default=0)
-    items = BuyItemCreateSerializer(many=True)
+    items = BuyItemCreateSerializer(many=True, required=False, default=list)
 
     def validate_items(self, items):
-        if not items:
-            raise serializers.ValidationError('La compra debe tener al menos un producto.')
-
         validate_unique_products(items)
         return items
+
+    def validate(self, attrs):
+        amount = attrs.get('importe')
+        items = attrs.get('items')
+        validate_amount_or_items(amount, items)
+        if amount is None and not items:
+            raise serializers.ValidationError('Cargá el importe de la compra o el detalle de productos.')
+        return attrs
 
 
 class BuyBulkCreateSerializer(serializers.Serializer):
@@ -147,18 +166,27 @@ class BuyUpdateSerializer(serializers.Serializer):
     '''
     DTO para editar una compra (PUT / PATCH).
     Si se envían ítems se reemplazan completamente y se recalcula el importe.
+    Si se envía el importe (sin ítems), la compra pasa a ser solo por el total y se le quita el detalle.
     '''
     proveedor = serializers.PrimaryKeyRelatedField(queryset=Proveedor.objects.all(), required=False)
     fecha = serializers.DateField(required=False)
+    importe = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=Decimal('0.01'), required=False)
     senia = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=0, required=False)
     items = BuyItemCreateSerializer(many=True, required=False)
 
     def validate_items(self, items):
-        if items is not None and len(items) == 0:
-            raise serializers.ValidationError('La compra debe tener al menos un producto.')
-
         validate_unique_products(items)
         return items
+
+    def validate(self, attrs):
+        amount = attrs.get('importe')
+        items = attrs.get('items')
+        validate_amount_or_items(amount, items)
+        if items is not None and not items and amount is None:
+            raise serializers.ValidationError(
+                {'items': 'La compra debe tener al menos un producto, o cargá el importe sin detalle.'}
+            )
+        return attrs
 
 
 class BuyCancelSerializer(serializers.Serializer):

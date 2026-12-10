@@ -94,8 +94,8 @@ class BuyViewSet(viewsets.ViewSet):
 
     def create(self, request):
         '''
-        Registra una compra con sus ítems y actualiza la cuenta corriente del proveedor.
-        El importe se calcula como: Σ(cantidad_producto × precio_bulto) - senia.
+        Registra una compra con el importe total o con sus ítems, y actualiza la cuenta corriente del proveedor.
+        Con ítems el importe se calcula como Σ(cantidad_producto × precio_bulto); la deuda es el importe menos la seña.
         '''
         serializer = BuyCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
