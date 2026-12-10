@@ -9,33 +9,14 @@ import BadgeIcon from '@mui/icons-material/BadgeOutlined';
 import PersonIcon from '@mui/icons-material/PersonOutline';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import { BADGE_COLORS } from '../../../constants/badgeColors';
+import DetailSection, { DetailField, detailLabelCls } from '../../../components/DetailSection';
 
-const labelCls = 'block text-[0.6875rem] font-bold text-on-surface-muted uppercase tracking-wider mb-1.5';
-
-const SectionCard = ({ icon, title, children, cols = 2 }) => (
-  <section className="space-y-3">
-    <div className="flex items-center gap-2 px-1">
-      <span className="text-blue-lahuerta">{icon}</span>
-      <h2 className="text-base font-semibold text-on-surface">{title}</h2>
-    </div>
-    <div className={`bg-surface-card p-6 rounded-xl shadow-sm border border-border-subtle grid grid-cols-1 md:grid-cols-${cols} gap-6`}>
-      {children}
-    </div>
-  </section>
-);
-
-const Field = ({ label, value }) => (
-  <div className="flex flex-col gap-1">
-    <span className={labelCls}>{label}</span>
-    <span className="text-sm text-on-surface">{value || '—'}</span>
-  </div>
-);
 
 const RoleBadge = ({ role }) => {
   const config = ROLE_CONFIG[role] || {};
   return (
     <div className="flex flex-col gap-1">
-      <span className={labelCls}>Rol</span>
+      <span className={detailLabelCls}>Rol</span>
       <div>
         <span
           className="inline-block px-2.5 py-1 rounded-full text-xs font-semibold"
@@ -108,28 +89,28 @@ const UserDetail = () => {
       </nav>
 
       {/* 1. Datos de la cuenta */}
-      <SectionCard icon={<BadgeIcon sx={{ fontSize: 20 }} />} title="Datos de la Cuenta">
-        <Field label="Email" value={user.email} />
-        <Field label="Nombre de usuario" value={user.username} />
+      <DetailSection icon={<BadgeIcon sx={{ fontSize: 20 }} />} title="Datos de la Cuenta" cols={2}>
+        <DetailField label="Email" value={user.email} />
+        <DetailField label="Nombre de usuario" value={user.username} />
         <RoleBadge role={user.role} />
-        <Field label="Miembro desde" value={user.date_joined ? formatDate(user.date_joined) : ''} />
-      </SectionCard>
+        <DetailField label="Miembro desde" value={user.date_joined ? formatDate(user.date_joined) : ''} />
+      </DetailSection>
 
       {/* 2. Datos personales */}
-      <SectionCard icon={<PersonIcon sx={{ fontSize: 20 }} />} title="Datos Personales">
+      <DetailSection icon={<PersonIcon sx={{ fontSize: 20 }} />} title="Datos Personales" cols={2}>
         <div className="flex items-center gap-6 md:col-span-2">
           <Avatar src={user.avatar || undefined} sx={{ width: 96, height: 96, fontSize: '2rem', bgcolor: '#4a7bc4' }}>
             {(user.first_name?.[0] || user.username?.[0] || '?').toUpperCase()}
           </Avatar>
         </div>
-        <Field label="Nombre" value={user.first_name} />
-        <Field label="Apellido" value={user.last_name} />
-        <Field label="Fecha de nacimiento" value={user.birth_date ? formatDate(user.birth_date) : ''} />
-        <Field label="Teléfono" value={user.phone} />
+        <DetailField label="Nombre" value={user.first_name} />
+        <DetailField label="Apellido" value={user.last_name} />
+        <DetailField label="Fecha de nacimiento" value={user.birth_date ? formatDate(user.birth_date) : ''} />
+        <DetailField label="Teléfono" value={user.phone} />
         <div className="md:col-span-2">
-          <Field label="Domicilio" value={user.address} />
+          <DetailField label="Domicilio" value={user.address} />
         </div>
-      </SectionCard>
+      </DetailSection>
 
       {/* Action Bar */}
       <div className="pt-6 border-t border-border-subtle flex items-center justify-end">

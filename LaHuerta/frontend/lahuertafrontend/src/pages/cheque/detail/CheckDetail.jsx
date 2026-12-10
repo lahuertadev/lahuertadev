@@ -8,40 +8,13 @@ import ReceiptIcon from '@mui/icons-material/Receipt';
 import CalendarTodayIcon from '@mui/icons-material/CalendarTodayOutlined';
 import PersonIcon from '@mui/icons-material/PersonOutline';
 import PaymentsIcon from '@mui/icons-material/PaymentsOutlined';
-import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
-import Tooltip from '@mui/material/Tooltip';
 import { BADGE_COLORS } from '../../../constants/badgeColors';
 import Badge from '../../../components/Badge';
 import BackButton from '../../../components/BackButton';
 import PageHeader from '../../../components/PageHeader';
 import { CHECK_STATE_CONFIG } from '../../../constants/grid/Check';
+import DetailSection, { DetailField, detailLabelCls } from '../../../components/DetailSection';
 
-
-const labelCls = 'block text-[0.6875rem] font-bold text-on-surface-muted uppercase tracking-wider mb-1.5';
-
-const SectionCard = ({ icon, title, tooltip, children, cols = 3 }) => (
-  <section className="space-y-3">
-    <div className="flex items-center gap-2 px-1">
-      <span className="text-blue-lahuerta">{icon}</span>
-      <h2 className="text-base font-semibold text-on-surface">{title}</h2>
-      {tooltip && (
-        <Tooltip title={tooltip} placement="top" arrow>
-          <InfoOutlinedIcon sx={{ fontSize: 16, color: '#9ca3af', cursor: 'help' }} />
-        </Tooltip>
-      )}
-    </div>
-    <div className={`bg-surface-card p-6 rounded-xl shadow-sm border border-border-subtle grid grid-cols-1 md:grid-cols-${cols} gap-6`}>
-      {children}
-    </div>
-  </section>
-);
-
-const Field = ({ label, value }) => (
-  <div className="flex flex-col gap-1">
-    <span className={labelCls}>{label}</span>
-    <span className="text-sm text-on-surface">{value || '—'}</span>
-  </div>
-);
 
 const CheckDetail = () => {
   const { id } = useParams();
@@ -100,58 +73,58 @@ const CheckDetail = () => {
       />
 
       {/* 1. Datos del cheque */}
-      <SectionCard icon={<ReceiptIcon sx={{ fontSize: 20 }} />} title="Datos del Cheque">
-        <Field label="Número" value={check.numero} />
-        <Field label="Banco" value={check.banco?.descripcion} />
+      <DetailSection icon={<ReceiptIcon sx={{ fontSize: 20 }} />} title="Datos del Cheque">
+        <DetailField label="Número" value={check.numero} />
+        <DetailField label="Banco" value={check.banco?.descripcion} />
         <div className="flex flex-col gap-1">
-          <span className={labelCls}>Importe</span>
+          <span className={detailLabelCls}>Importe</span>
           <span className="text-sm font-semibold text-on-surface">{formatCurrency(check.importe)}</span>
         </div>
-        <Field label="Endosado" value={check.endosado ? 'Sí' : 'No'} />
+        <DetailField label="Endosado" value={check.endosado ? 'Sí' : 'No'} />
         <div className="flex flex-col gap-1">
-          <span className={labelCls}>Estado</span>
+          <span className={detailLabelCls}>Estado</span>
           <Badge color={stateCfg} label={stateCfg.label} />
         </div>
-      </SectionCard>
+      </DetailSection>
 
       {/* 2. Fechas */}
-      <SectionCard icon={<CalendarTodayIcon sx={{ fontSize: 20 }} />} title="Fechas" cols={3}>
-        <Field label="Fecha de emisión" value={formatDate(check.fecha_emision)} />
+      <DetailSection icon={<CalendarTodayIcon sx={{ fontSize: 20 }} />} title="Fechas" cols={3}>
+        <DetailField label="Fecha de emisión" value={formatDate(check.fecha_emision)} />
         <div className="flex flex-col gap-1">
-          <span className={labelCls}>Fecha de depósito</span>
+          <span className={detailLabelCls}>Fecha de depósito</span>
           <span className={`text-sm ${isOverdue ? 'text-red-500 font-semibold' : 'text-on-surface'}`}>
             {check.fecha_deposito ? formatDate(check.fecha_deposito) : '—'}
             {isOverdue && <span className="ml-2 text-xs font-normal text-red-400">Vencida</span>}
           </span>
         </div>
         {check.endosado && (
-          <Field label="Fecha de endoso" value={formatDate(check.fecha_endoso)} />
+          <DetailField label="Fecha de endoso" value={formatDate(check.fecha_endoso)} />
         )}
-      </SectionCard>
+      </DetailSection>
 
       {/* 3. Datos del cliente */}
       {check.cliente && (
-        <SectionCard
+        <DetailSection
           icon={<PersonIcon sx={{ fontSize: 20 }} />}
           title="Datos del Cliente"
           tooltip="Cliente que abonó este cheque"
         >
-          <Field label="CUIT" value={check.cliente.cuit} />
-          <Field label="Razón Social" value={check.cliente.razon_social} />
-          <Field label="Fecha de pago" value={formatDate(check.cliente.fecha_pago)} />
-        </SectionCard>
+          <DetailField label="CUIT" value={check.cliente.cuit} />
+          <DetailField label="Razón Social" value={check.cliente.razon_social} />
+          <DetailField label="Fecha de pago" value={formatDate(check.cliente.fecha_pago)} />
+        </DetailSection>
       )}
 
       {/* 4. Pago asociado (si fue endosado) */}
       {check.pago_compra && (
-        <SectionCard
+        <DetailSection
           icon={<PaymentsIcon sx={{ fontSize: 20 }} />}
           title="Pago Asociado"
           tooltip="Pago de compra al que se endosó este cheque"
         >
           {/* El número lleva al detalle del pago, como en el detalle de la compra. */}
           <div className="flex flex-col gap-1">
-            <span className={labelCls}>Pago</span>
+            <span className={detailLabelCls}>Pago</span>
             <button
               type="button"
               onClick={() => navigate(`/purchase-payment/detail/${check.pago_compra.id}`)}
@@ -160,13 +133,13 @@ const CheckDetail = () => {
               Pago N° {String(check.pago_compra.id).padStart(8, '0')}
             </button>
           </div>
-          <Field label="Proveedor" value={check.pago_compra.proveedor} />
-          <Field label="Fecha de pago" value={formatDate(check.pago_compra.fecha_pago)} />
+          <DetailField label="Proveedor" value={check.pago_compra.proveedor} />
+          <DetailField label="Fecha de pago" value={formatDate(check.pago_compra.fecha_pago)} />
           <div className="flex flex-col gap-1">
-            <span className={labelCls}>Importe abonado</span>
+            <span className={detailLabelCls}>Importe abonado</span>
             <span className="text-sm font-semibold text-on-surface">{formatCurrency(check.pago_compra.importe_abonado)}</span>
           </div>
-        </SectionCard>
+        </DetailSection>
       )}
 
       {/* En mobile Volver va abajo de todo, a lo ancho (en desktop está arriba, en PageHeader). */}

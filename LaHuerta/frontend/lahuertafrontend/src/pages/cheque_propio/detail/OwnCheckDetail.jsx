@@ -26,6 +26,7 @@ import PageHeader from '../../../components/PageHeader';
 import {
   OWN_CHECK_ACTIONS, OWN_CHECK_ACTION_ERROR_VERBS, OWN_CHECK_ACTION_SUCCESS, canCancel, canCash, canReject, ownCheckConfirmation,
 } from '../shared/ownCheckActions';
+import DetailSection, { DetailField, detailLabelCls } from '../../../components/DetailSection';
 
 // Acciones de estado que se muestran en el detalle solo en mobile (en desktop están en el listado).
 const MOBILE_ACTIONS = [
@@ -34,27 +35,6 @@ const MOBILE_ACTIONS = [
   { key: 'cancel', isEnabled: canCancel, variant: 'danger' },
 ];
 
-
-const labelCls = 'block text-[0.6875rem] font-bold text-on-surface-muted uppercase tracking-wider mb-1.5';
-
-const SectionCard = ({ icon, title, children, cols = 3 }) => (
-  <section className="space-y-3">
-    <div className="flex items-center gap-2 px-1">
-      <span className="text-blue-lahuerta">{icon}</span>
-      <h2 className="text-base font-semibold text-on-surface">{title}</h2>
-    </div>
-    <div className={`bg-surface-card p-6 rounded-xl shadow-sm border border-border-subtle grid grid-cols-1 md:grid-cols-${cols} gap-6`}>
-      {children}
-    </div>
-  </section>
-);
-
-const Field = ({ label, value }) => (
-  <div className="flex flex-col gap-1">
-    <span className={labelCls}>{label}</span>
-    <span className="text-sm text-on-surface">{value || '—'}</span>
-  </div>
-);
 
 const OwnCheckDetail = () => {
   const { id } = useParams();
@@ -132,30 +112,30 @@ const OwnCheckDetail = () => {
       />
 
       {/* 1. Datos del Cheque */}
-      <SectionCard icon={<AccountBalanceIcon sx={{ fontSize: 20 }} />} title="Datos del Cheque">
-        <Field label="N° de cheque" value={check.numero} />
-        <Field label="Banco" value={check.banco?.descripcion} />
+      <DetailSection icon={<AccountBalanceIcon sx={{ fontSize: 20 }} />} title="Datos del Cheque">
+        <DetailField label="N° de cheque" value={check.numero} />
+        <DetailField label="Banco" value={check.banco?.descripcion} />
         <div className="flex flex-col gap-1">
-          <span className={labelCls}>Estado</span>
+          <span className={detailLabelCls}>Estado</span>
           <Badge color={stateCfg} label={stateCfg.label} />
         </div>
         <div className="flex flex-col gap-1">
-          <span className={labelCls}>Importe</span>
+          <span className={detailLabelCls}>Importe</span>
           <span className="text-sm font-semibold text-on-surface">{formatCurrency(check.importe)}</span>
         </div>
         {check.observaciones && (
           <div className="md:col-span-3 flex flex-col gap-1">
-            <span className={labelCls}>Observaciones</span>
+            <span className={detailLabelCls}>Observaciones</span>
             <span className="text-sm text-on-surface">{check.observaciones}</span>
           </div>
         )}
-      </SectionCard>
+      </DetailSection>
 
       {/* 2. Fechas */}
-      <SectionCard icon={<CalendarTodayIcon sx={{ fontSize: 20 }} />} title="Fechas" cols={3}>
-        <Field label="Fecha de emisión" value={formatDate(check.fecha_emision)} />
+      <DetailSection icon={<CalendarTodayIcon sx={{ fontSize: 20 }} />} title="Fechas" cols={3}>
+        <DetailField label="Fecha de emisión" value={formatDate(check.fecha_emision)} />
         <div className="flex flex-col gap-1">
-          <span className={labelCls}>Fecha de depósito</span>
+          <span className={detailLabelCls}>Fecha de depósito</span>
           <span className={`flex items-center gap-1.5 text-sm font-medium ${isWaitingDeposit ? 'text-amber-600' : 'text-on-surface'}`}>
             {check.fecha_deposito ? formatDate(check.fecha_deposito) : '—'}
             {isWaitingDeposit && (
@@ -181,7 +161,7 @@ const OwnCheckDetail = () => {
           </span>
         </div>
         <div className="flex flex-col gap-1">
-          <span className={labelCls}>Válido hasta</span>
+          <span className={detailLabelCls}>Válido hasta</span>
           <span className={`flex items-center gap-1.5 text-sm font-medium ${isOverdue ? 'text-red-500' : 'text-on-surface'}`}>
             {formatDate(check.fecha_vencimiento)}
             {isOverdue && (
@@ -189,7 +169,7 @@ const OwnCheckDetail = () => {
             )}
           </span>
         </div>
-      </SectionCard>
+      </DetailSection>
 
       {/* 3. Proveedor y pagos */}
       <section className="space-y-3">
