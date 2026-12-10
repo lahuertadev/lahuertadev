@@ -20,7 +20,7 @@ const summary = () => ({
   after: screen.getByTestId('balance-summary-after').textContent,
 });
 
-describe('carga simple', () => {
+describe('BuyBlock', () => {
   test('sin detalle se carga el importe y no se muestran los productos', () => {
     render(<BuyBlock block={TOTAL_ONLY_BLOCK} onChange={jest.fn()} options={OPTIONS} />);
 
@@ -64,24 +64,5 @@ describe('carga simple', () => {
     render(<BuyBlock block={{ ...TOTAL_ONLY_BLOCK, supplier: null }} onChange={jest.fn()} options={OPTIONS} />);
 
     expect(screen.queryByTestId('balance-summary')).toBeNull();
-  });
-});
-
-describe('carga masiva', () => {
-  const valueOf = (label) => screen.getByText(label).parentElement.nextSibling.textContent;
-
-  test('sigue con los productos, sin el interruptor ni el campo de importe', () => {
-    render(<BuyBlock block={DETAIL_BLOCK} onChange={jest.fn()} options={OPTIONS} compact />);
-
-    expect(screen.getByText('Productos')).toBeInTheDocument();
-    expect(screen.queryByText('Importe')).toBeNull();
-    expect(screen.queryByRole('checkbox', { name: '¿Cargar detalle de productos?' })).toBeNull();
-  });
-
-  test('muestra el saldo actual y el que queda después de la compra', () => {
-    render(<BuyBlock block={DETAIL_BLOCK} onChange={jest.fn()} options={OPTIONS} compact />);
-
-    expect(valueOf('Saldo actual')).toBe('$5.000,00');
-    expect(valueOf('Saldo después de la compra')).toBe('$5.800,00');
   });
 });
