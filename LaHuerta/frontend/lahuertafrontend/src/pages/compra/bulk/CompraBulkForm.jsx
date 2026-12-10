@@ -1,22 +1,21 @@
 import React, { useCallback, useRef, useState } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
-import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
-import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
+import useMediaQuery from '@mui/material/useMediaQuery';
+import AddCircleOutlineIcon from '@mui/icons-material/AddCircleOutline';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import { buyBulkUrl } from '../../../constants/urls';
 import { HOME, PROVEEDORES } from '../../../constants/breadcrumbs';
-import { formatCurrency } from '../../../utils/currency';
 import { extractErrorMessage } from '../../../utils/errors';
 import { getTodayDate } from '../../../utils/date';
+import { emitTutorialEvent } from '../../../utils/tutorial';
+import { TUTORIAL_EVENTS } from '../../../constants/tutorials';
 import { useToast } from '../../../context/ToastContext';
 import Toast from '../../../components/Toast';
 import CountUp from '../../../components/CountUp';
-import CardListFooter from '../../../components/CardListFooter';
-import CollapsibleCard, { useCollapsedKeys } from '../../../components/CollapsibleCard';
 import BasicDatePicker from '../../../components/DatePicker';
 import AlertDialog from '../../../components/DialogAlert';
-import BuyBlock from '../shared/BuyBlock';
+import BulkBuyRow from './BulkBuyRow';
 import BuyPageHeader from '../shared/BuyPageHeader';
 import EmptiesNotice from '../shared/EmptiesNotice';
 import FormActions from '../../../components/FormActions';
@@ -29,11 +28,11 @@ import {
   calculateBlockTotals,
   getExistingBuyWarning,
 } from '../shared/buyBlockUtils';
-import { getMainPhone } from '../../../utils/phone';
 
 // Nombres legibles para los campos que puede devolver el backend en los errores de cada compra.
 const FIELD_LABELS = {
   proveedor: 'Proveedor',
+  importe: 'Importe',
   senia: 'Seña',
   items: 'Productos',
   producto: 'Producto',
@@ -72,13 +71,15 @@ const CompraBulkForm = () => {
   const { showToast } = useToast();
   const nextKey = useRef(1);
 
-  // La carga masiva sigue cargando cada compra con su detalle de productos.
-  const createEntry = () => ({ key: nextKey.current++, block: createEmptyBlock({ hasDetail: true }), savedBuy: null, serverErrors: [] });
+  // Cada compra se carga con el importe total; el detalle de productos es opcional. La seña se carga
+  // directo en la fila (vacía es sin seña), sin el interruptor de la carga simple.
+  const createEntry = () => ({ key: nextKey.current++, block: { ...createEmptyBlock(), hasSign: true }, savedBuy: null, serverErrors: [] });
+  // La tabla necesita ancho: en pantallas chicas cada compra es una tarjeta.
+  const isWide = useMediaQuery('(min-width:1024px)');
 
   const [buyDate, setBuyDate] = useState(getTodayDate);
   const [entries, setEntries] = useState(() => [createEntry()]);
   const existingSupplierIds = useExistingBuySuppliers(buyDate);
-  const { isCollapsed, toggle, expand: expandEntries } = useCollapsedKeys();
 
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState({});
@@ -102,8 +103,6 @@ const CompraBulkForm = () => {
 
   const removeEntry = (key) => setEntries((prev) => prev.filter((entry) => entry.key !== key));
 
-  // Un bloque con errores se expande solo (expandEntries), para que el error no quede oculto.
-
   const getExcludedSupplierIds = (key) =>
     entries
       .filter((entry) => entry.key !== key)
@@ -111,6 +110,21 @@ const CompraBulkForm = () => {
       .filter(Boolean);
 
   const loadTotal = entries.reduce((sum, entry) => sum + calculateBlockTotals(entry.block).total, 0);
+
+  const renderEntry = (layout) => (entry, position) => (
+    <BulkBuyRow
+      key={entry.key}
+      entry={entry}
+      position={position + 1}
+      layout={layout}
+      onChange={(updater) => updateEntryBlock(entry.key, updater)}
+      onRemove={!entry.savedBuy && pendingEntries.length > 1 ? () => removeEntry(entry.key) : undefined}
+      options={options}
+      errors={errors[entry.key]}
+      excludedSupplierIds={getExcludedSupplierIds(entry.key)}
+      existingBuyDate={entry.block.supplier && existingSupplierIds.includes(entry.block.supplier.id) ? buyDate : null}
+    />
+  );
 
   // ── Validación ─────────────────────────────────────────────────────
   const validate = () => {
@@ -131,7 +145,6 @@ const CompraBulkForm = () => {
 
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
-      expandEntries(Object.keys(validationErrors).map(Number));
       return;
     }
 
@@ -171,9 +184,9 @@ const CompraBulkForm = () => {
       })
     );
 
-    expandEntries(result.errores.map(({ index }) => sentKeys[index]));
 
     if (result.errores.length === 0) {
+      emitTutorialEvent(TUTORIAL_EVENTS.purchaseCreated, { id: result.creadas[0]?.compra.id });
       // Cuenta todas las compras de la carga, incluidas las guardadas en intentos anteriores.
       const totalSaved = entries.length;
       showToast(
@@ -246,12 +259,12 @@ const CompraBulkForm = () => {
           { label: 'Carga masiva' },
         ]}
         title="Carga masiva"
-        subtitle="Varias compras a distintos proveedores para una misma fecha: cargá la fecha una vez y agregá un bloque por proveedor."
+        subtitle="Varias compras a distintos proveedores para una misma fecha: cargá la fecha una vez y agregá una fila por proveedor."
         onBack={() => navigate('/buy/create')}
       />
 
       {/* Fecha única de la carga */}
-      <div className="mb-6 max-w-xs">
+      <div className="mb-6 max-w-xs" data-tour="bulk-date">
         <BasicDatePicker
           label="Fecha *"
           name="fecha"
@@ -268,8 +281,6 @@ const CompraBulkForm = () => {
         </p>
       </div>
 
-      <EmptiesNotice className="mb-6" />
-
       {resultMessage && (
         <div className="flex items-start gap-2 mb-6 p-3 rounded-lg border border-amber-500/40 bg-amber-500/10 text-sm text-on-surface">
           <WarningAmberIcon sx={{ fontSize: 20, color: '#d97706' }} />
@@ -277,75 +288,59 @@ const CompraBulkForm = () => {
         </div>
       )}
 
-      {/* Un bloque por proveedor */}
-      <div className="space-y-4">
-        {entries.map((entry, position) =>
-          entry.savedBuy ? (
-            <div
-              key={entry.key}
-              className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between p-3 sm:p-4 rounded-xl border border-green-500/40 bg-green-500/10"
-            >
-              <div className="flex items-center gap-2 text-on-surface">
-                <CheckCircleOutlineIcon sx={{ fontSize: 20, color: '#22c55e' }} />
-                <span className="font-semibold">{entry.savedBuy.proveedor.nombre}</span>
-                <span className="text-sm text-on-surface-muted">
-                  Compra #{String(entry.savedBuy.id).padStart(8, '0')} guardada
-                </span>
-              </div>
-              <span className="font-bold text-on-surface pl-7 sm:pl-0">{formatCurrency(entry.savedBuy.importe)}</span>
-            </div>
-          ) : (
-            <CollapsibleCard
-              key={entry.key}
-              position={position + 1}
-              title={entry.block.supplier?.nombre}
-              subtitle={entry.block.supplier && [
-                entry.block.supplier.mercado?.descripcion,
-                entry.block.supplier.puesto && `Puesto ${entry.block.supplier.puesto}`,
-                getMainPhone(entry.block.supplier.contactos),
-              ].filter(Boolean).join(' · ')}
-              placeholder="Elegí un proveedor"
-              amount={<CountUp value={calculateBlockTotals(entry.block).total} />}
-              itemLabel="proveedor"
-              collapsed={isCollapsed(entry.key)}
-              onToggle={() => toggle(entry.key)}
-              onRemove={pendingEntries.length > 1 ? () => removeEntry(entry.key) : undefined}
-              hasError={entry.serverErrors.length > 0}
-            >
-              <div className="p-3 sm:p-4">
-                {entry.serverErrors.length > 0 && (
-                  <div className="flex items-start gap-2 mb-4 p-3 rounded-lg border border-red-500/40 bg-red-500/10 text-sm text-on-surface">
-                    <ErrorOutlineIcon sx={{ fontSize: 20, color: '#ef4444' }} />
-                    <ul className="space-y-1">
-                      {entry.serverErrors.map((message, index) => <li key={index}>{message}</li>)}
-                    </ul>
-                  </div>
-                )}
+      {/* Una compra por proveedor: fila de la tabla en web, tarjeta en mobile */}
+      {isWide ? (
+        <table className="w-full border-collapse">
+          <thead>
+            <tr>
+              {[
+                ['', 'w-9'],
+                ['Proveedor', ''],
+                ['Importe', 'w-36'],
+                ['Seña', 'w-32'],
+                ['Total', 'w-36 text-right'],
+                ['Cuenta corriente', 'w-64 text-right'],
+                ['', 'w-20'],
+              ].map(([label, cls], index) => (
+                <th
+                  key={index}
+                  className={`px-2 py-2 border-b border-border-subtle text-left text-[0.6875rem] font-bold uppercase tracking-wider text-on-surface-muted ${cls}`}
+                >
+                  {label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>{entries.map(renderEntry('row'))}</tbody>
+        </table>
+      ) : (
+        <div className="space-y-4">{entries.map(renderEntry('card'))}</div>
+      )}
 
-                <BuyBlock
-                  block={entry.block}
-                  onChange={(updater) => updateEntryBlock(entry.key, updater)}
-                  options={options}
-                  errors={errors[entry.key]}
-                  excludedSupplierIds={getExcludedSupplierIds(entry.key)}
-                  existingBuyDate={
-                    entry.block.supplier && existingSupplierIds.includes(entry.block.supplier.id) ? buyDate : null
-                  }
-                  compact
-                />
-              </div>
-            </CollapsibleCard>
-          )
-        )}
+      {/* Pie: agregar proveedor a la izquierda y el total de la carga abajo a la derecha */}
+      <div className="flex flex-col gap-3 mt-4 mb-6 sm:flex-row sm:items-start sm:justify-between">
+        <button
+          type="button"
+          onClick={addEntry}
+          data-tour="bulk-add"
+          className="flex items-center gap-1 self-start pt-1 bg-transparent border-none text-blue-lahuerta text-sm font-medium cursor-pointer hover:underline hover:underline-offset-2 focus:outline-none"
+          style={{ background: 'transparent', boxShadow: 'none' }}
+        >
+          <AddCircleOutlineIcon fontSize="small" /> Agregar proveedor
+        </button>
+
+        <div
+          className="flex flex-col gap-1 w-full sm:w-[300px] px-4 py-3 md:px-5 rounded-lg border border-border-subtle bg-surface-low/50"
+          data-testid="bulk-load-total"
+        >
+          <span className="text-[0.6875rem] font-bold text-on-surface-muted uppercase tracking-wider">
+            Total de la carga · {entries.length} compra{entries.length !== 1 ? 's' : ''}
+          </span>
+          <CountUp value={loadTotal} className="text-xl font-bold text-on-surface" />
+        </div>
       </div>
 
-      <CardListFooter
-        addLabel="Agregar proveedor"
-        onAdd={addEntry}
-        totalLabel="TOTAL DE LA CARGA"
-        total={loadTotal}
-        className="mt-4"
-      />
+      <EmptiesNotice className="mb-6" />
 
       <AlertDialog
         open={showWarningsDialog}

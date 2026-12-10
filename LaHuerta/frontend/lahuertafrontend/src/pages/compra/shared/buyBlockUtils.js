@@ -21,6 +21,10 @@ export const createEmptyBlock = ({ hasDetail = false } = {}) => ({
   items: [{ ...EMPTY_ITEM }],
 });
 
+// Ayuda del resumen de la compra ("?" de la cuenta corriente del proveedor).
+export const BUY_BALANCE_HELP_TEXT =
+  'A la izquierda, el saldo actual: lo que La Huerta le debe hoy al proveedor. A la derecha, el saldo con el que queda después de esta compra.';
+
 // ── Cálculos ─────────────────────────────────────────────────────────
 export const calculateItemSubtotal = (item) => {
   const quantity = parseFloat(item.cantidad_producto) || 0;
