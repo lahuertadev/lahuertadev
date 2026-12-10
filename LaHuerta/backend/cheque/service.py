@@ -1,20 +1,22 @@
 from datetime import date
 from decimal import Decimal
 from django.db import transaction
+from django.utils import timezone
 from estado_cheque.models import EstadoCheque
 from estado_cheque import constants as check_status
 from pago_cliente.service import apply_rejected_check
 from pago_compra.service import reduce_payment_amount
+from proveedor.constants import AccountMovementType
 from .exceptions import CheckAlreadyEndorsedException, CheckInvalidStateException, CheckInvalidTransitionException
 
 
 class CheckService:
 
-    def __init__(self, check_repository, client_repository=None, supplier_repository=None, payment_repository=None,
+    def __init__(self, check_repository, client_repository=None, account_service=None, payment_repository=None,
                  client_payment_repository=None):
         self.check_repository = check_repository
         self.client_repository = client_repository
-        self.supplier_repository = supplier_repository
+        self.account_service = account_service
         self.payment_repository = payment_repository
         self.client_payment_repository = client_payment_repository
 
@@ -68,11 +70,12 @@ class CheckService:
         if self.client_repository and check.pago_cliente:
             apply_rejected_check(self.client_payment_repository, self.client_repository, check)
 
-        if check.endosado and self.supplier_repository and check.pago_compra:
+        if check.endosado and self.account_service and check.pago_compra:
             amount = Decimal(str(check.importe))
-            supplier = check.pago_compra.proveedor
-            supplier.cuenta_corriente = Decimal(str(supplier.cuenta_corriente)) + amount
-            self.supplier_repository.update_balance(supplier)
+            self.account_service.record_movement(
+                check.pago_compra.proveedor, AccountMovementType.CLIENT_CHECK_REJECTED, amount, timezone.localdate(),
+                cheque=check,
+            )
             reduce_payment_amount(self.payment_repository, check.pago_compra, amount)
 
         return check

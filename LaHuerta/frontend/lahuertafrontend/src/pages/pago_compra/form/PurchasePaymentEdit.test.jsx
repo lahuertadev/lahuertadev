@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import axios from 'axios';
 import PurchasePaymentEdit, { editableBuys } from './PurchasePaymentEdit';
-import { buyUrl, purchasePaymentUrl } from '../../../constants/urls';
+import { buyUrl, purchasePaymentUrl, supplierUrl } from '../../../constants/urls';
 import { ToastProvider } from '../../../context/ToastContext';
 
 jest.mock('axios', () => ({ get: jest.fn(), put: jest.fn() }));
@@ -34,9 +34,14 @@ beforeAll(() => {
   window.matchMedia = (query) => ({ matches: false, media: query, addEventListener: jest.fn(), removeEventListener: jest.fn() });
 });
 
-const mockGet = (payment = PAYMENT) => axios.get.mockImplementation((url) =>
-  Promise.resolve({ data: url === `${buyUrl}?proveedor_id=7` ? SUPPLIER_BUYS : payment })
-);
+// El proveedor debe $10.000, ya descontado el pago de $3.000.
+const SUPPLIER = { id: 7, nombre: 'Ricardo', puesto: 27, cuenta_corriente: '10000.00' };
+
+const mockGet = (payment = PAYMENT) => axios.get.mockImplementation((url) => {
+  if (url === `${buyUrl}?proveedor_id=7`) return Promise.resolve({ data: SUPPLIER_BUYS });
+  if (url === `${supplierUrl}7/`) return Promise.resolve({ data: SUPPLIER });
+  return Promise.resolve({ data: payment });
+});
 
 beforeEach(() => mockGet());
 afterEach(() => jest.clearAllMocks());
@@ -51,6 +56,8 @@ const renderEdit = () =>
     </MemoryRouter></ToastProvider>
   );
 
+// Valor de un campo de solo lectura (ReadonlyField), buscado por su label.
+const balanceValue = (label) => screen.getByText(label).parentElement.nextSibling.textContent;
 const field = (name) => document.querySelector(`[data-tour="${name}"]`).querySelector('input');
 const saveButton = () => screen.getByRole('button', { name: 'Guardar cambios' });
 const buyCheckbox = (id) => screen.getByRole('checkbox', { name: `Compra N° ${String(id).padStart(8, '0')}` });
@@ -268,4 +275,20 @@ test('un pago con cheques que quedó en cero por un rechazo se puede editar igua
   fireEvent.click(saveButton());
 
   await waitFor(() => expect(axios.put).toHaveBeenCalledWith(`${purchasePaymentUrl}5/`, { fecha_pago: '2026-10-30', compras: [] }));
+});
+
+describe('saldo del proveedor', () => {
+  test('muestra el saldo actual y, al cambiar el importe, el saldo después con solo la diferencia', async () => {
+    renderEdit();
+    await screen.findByText('Saldo después de editar');
+
+    expect(balanceValue('Saldo actual')).toBe('$10.000,00');
+    expect(balanceValue('Saldo después de editar')).toBe('$10.000,00');
+
+    // De $3.000 a $5.000: el pago baja $2.000 más la cuenta.
+    fireEvent.change(field('payment-amount'), { target: { value: '5000' } });
+
+    await waitFor(() => expect(balanceValue('Saldo después de editar')).toBe('$8.000,00'));
+    expect(balanceValue('Saldo actual')).toBe('$10.000,00');
+  });
 });

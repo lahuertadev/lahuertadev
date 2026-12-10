@@ -23,7 +23,7 @@ from municipio.models import Municipio
 from pago_cliente.models import PagoCliente
 from pago_compra.models import PagoCompra, ImputacionPago, PagoCompraCheque, PagoCompraChequePropio
 from producto.models import Producto
-from proveedor.models import Proveedor
+from proveedor.models import Proveedor, MovimientoCuentaCorrienteProveedor
 from provincia.models import Provincia
 from tipo_condicion_iva.models import TipoCondicionIva
 from tipo_contenedor.models import TipoContenedor
@@ -64,6 +64,7 @@ ALL_MOCKS = [
     (mocks.mock_own_check_use, PagoCompraChequePropio),
     (mocks.mock_client_check_use, PagoCompraCheque),
     (mocks.mock_empty_movement, MovimientoVacio),
+    (mocks.mock_supplier_account_movement, MovimientoCuentaCorrienteProveedor),
     (mocks.mock_check, Cheque),
     (mocks.mock_own_check, OwnCheck),
     (mocks.mock_user, Usuario),

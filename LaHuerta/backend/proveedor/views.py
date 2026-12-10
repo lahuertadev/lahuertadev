@@ -1,13 +1,13 @@
 from rest_framework.viewsets import ViewSet
 from rest_framework.response import Response
 from rest_framework import status
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError
 
-from contacto.constants import SUPPLIER_OWNER
 from contacto.exceptions import ContactNotFoundException, ContactRequiredException
-from contacto.factory import build_contact_service
 from .repositories import SupplierRepository
+from .factory import build_supplier_service
 from .interfaces import ISupplierRepository
+from .service import SupplierService
 from .serializers import (
     SupplierSerializer,
     SupplierCreateSerializer,
@@ -29,10 +29,10 @@ class SupplierViewSet(ViewSet):
     Gestión de proveedores.
     '''
 
-    def __init__(self, repository: ISupplierRepository = None, contact_service=None, **kwargs):
+    def __init__(self, repository: ISupplierRepository = None, service: SupplierService = None, **kwargs):
         super().__init__(**kwargs)
         self.supplier_repository = repository or SupplierRepository()
-        self.contact_service = contact_service or build_contact_service()
+        self.service = service or build_supplier_service(supplier_repository=self.supplier_repository)
 
     def list(self, request):
         '''
@@ -79,19 +79,14 @@ class SupplierViewSet(ViewSet):
 
     def create(self, request):
         '''
-        Crea un nuevo proveedor. La cuenta corriente inicial es opcional
-        (por defecto 0) y puede indicarse en la creación.
+        Crea un nuevo proveedor. 
         '''
         try:
             serializer = SupplierCreateSerializer(data=request.data)
             if not serializer.is_valid():
                 return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-            data = dict(serializer.validated_data)
-            contacts = data.pop('contactos')
-            with transaction.atomic():
-                supplier = self.supplier_repository.create_supplier(data)
-                self.contact_service.sync_contacts(SUPPLIER_OWNER, supplier, contacts)
+            supplier = self.service.create_supplier(serializer.validated_data)
             return Response(SupplierSerializer(supplier).data, status=status.HTTP_201_CREATED)
 
         except (SupplierNameAlreadyExistsException, ContactNotFoundException, ContactRequiredException) as e:
@@ -119,7 +114,7 @@ class SupplierViewSet(ViewSet):
             if not serializer.is_valid():
                 return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-            updated = self._save_supplier(supplier, serializer.validated_data)
+            updated = self.service.update_supplier(supplier, serializer.validated_data)
             return Response(SupplierSerializer(updated).data, status=status.HTTP_200_OK)
 
         except SupplierNotFoundException as e:
@@ -154,7 +149,7 @@ class SupplierViewSet(ViewSet):
             if not serializer.is_valid():
                 return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-            updated = self._save_supplier(supplier, serializer.validated_data)
+            updated = self.service.update_supplier(supplier, serializer.validated_data)
             return Response(SupplierSerializer(updated).data, status=status.HTTP_200_OK)
 
         except SupplierNotFoundException as e:
@@ -186,14 +181,7 @@ class SupplierViewSet(ViewSet):
             if not supplier:
                 raise SupplierNotFoundException('Proveedor no encontrado.')
 
-            related_records = self.supplier_repository.get_related_records(supplier)
-            if related_records:
-                raise SupplierHasRelatedRecordsException(
-                    f'No se puede eliminar el proveedor {supplier.nombre} porque tiene '
-                    f'{self._join_records(related_records)}: eliminarlo borraría ese historial.'
-                )
-
-            self.supplier_repository.delete_supplier(supplier)
+            self.service.delete_supplier(supplier)
             return Response(status=status.HTTP_204_NO_CONTENT)
 
         except SupplierNotFoundException as e:
@@ -208,26 +196,3 @@ class SupplierViewSet(ViewSet):
                 {'detail': 'Error al eliminar el proveedor.'},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
-
-    # ------------------------------------------------------------------
-    # Helpers
-    # ------------------------------------------------------------------
-
-    @staticmethod
-    def _join_records(records):
-        '''
-        Une los registros como en una frase: "compras", "compras y pagos",
-        "compras, pagos y movimientos de vacíos".
-        '''
-        if len(records) == 1:
-            return records[0]
-        return f"{', '.join(records[:-1])} y {records[-1]}"
-
-    def _save_supplier(self, supplier, validated_data):
-        data = dict(validated_data)
-        contacts = data.pop('contactos', None)
-        with transaction.atomic():
-            updated = self.supplier_repository.modify_supplier(supplier, data)
-            if contacts is not None:
-                self.contact_service.sync_contacts(SUPPLIER_OWNER, updated, contacts)
-        return updated

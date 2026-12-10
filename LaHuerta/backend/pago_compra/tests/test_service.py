@@ -2,6 +2,7 @@ import datetime
 import pytest
 from decimal import Decimal
 from unittest.mock import Mock
+from django.utils import timezone
 
 from estado_cheque.models import EstadoCheque
 from estado_cheque import constants as check_status
@@ -18,7 +19,6 @@ from pago_compra.exceptions import (
     PaymentSupplierMismatchException,
     OwnCheckNotAvailableException,
 )
-from proveedor.interfaces import ISupplierRepository
 from cheque.exceptions import CheckNotFoundException
 from core.tests.factories import make_check_state, make_payment_type
 from core.tests.mocks import (
@@ -26,6 +26,8 @@ from core.tests.mocks import (
     mock_own_check_use, mock_purchase_payment, mock_supplier,
 )
 from cheque_propio.exceptions import OwnCheckNotFoundException
+from proveedor.constants import AccountMovementType
+from proveedor.tests.fakes import make_account_service
 
 
 # ── Fake repos ─────────────────────────────────────────────────────────────────
@@ -141,32 +143,6 @@ class FakeOwnCheckRepo:
         return own_check
 
 
-class FakeSupplierRepo(ISupplierRepository):
-    def __init__(self):
-        self.updated = []
-
-    def get_all_suppliers(self, searchQuery=None, mercado=None):
-        pass
-
-    def get_supplier_by_id(self, id):
-        pass
-
-    def create_supplier(self, data):
-        pass
-
-    def modify_supplier(self, supplier, data):
-        pass
-
-    def delete_supplier(self, supplier):
-        pass
-
-    def update_balance(self, supplier):
-        self.updated.append(supplier.cuenta_corriente)
-
-    def get_related_records(self, supplier):
-        return []
-
-
 # ── Helpers ────────────────────────────────────────────────────────────────────
 
 def _attach_checks(payment, checks):
@@ -184,12 +160,11 @@ def _make_service():
     payment_repo = FakePurchasePaymentRepo()
     check_repo = FakeCheckRepo()
     check_service = CheckService(check_repository=check_repo)
-    supplier_repo = FakeSupplierRepo()
     return PurchasePaymentService(
         payment_repository=payment_repo,
         check_repository=check_repo,
         check_service=check_service,
-        supplier_repository=supplier_repo,
+        account_service=make_account_service()[0],
         own_check_repository=FakeOwnCheckRepo(),
     )
 
@@ -440,7 +415,7 @@ class TestCreatePurchasePayment:
         })
 
         assert supplier.cuenta_corriente == Decimal('7000.00')
-        assert len(service.supplier_repository.updated) == 1
+        assert len(service.account_service.account_repository.updated) == 1
 
     def test_create_compra_de_otro_proveedor_lanza_excepcion(self):
         service = _make_service()
@@ -554,7 +529,7 @@ class TestCreateOnAccountPayment:
         assert _applied(service, payment) == []
         assert payment.proveedor is supplier
         assert supplier.cuenta_corriente == Decimal('7577000.00')
-        assert len(service.supplier_repository.updated) == 1
+        assert len(service.account_service.account_repository.updated) == 1
 
     def test_lista_de_compras_vacia_es_pago_a_cuenta(self):
         service = _make_service()
@@ -678,7 +653,7 @@ class TestCancelPurchasePayment:
         service.cancel_payment(payment.id)
 
         assert supplier.cuenta_corriente == Decimal('10000.00')
-        assert len(service.supplier_repository.updated) == 1
+        assert len(service.account_service.account_repository.updated) == 1
 
     def test_pago_a_cuenta_devuelve_el_importe_al_proveedor(self):
         service = _make_service()
@@ -821,7 +796,7 @@ class TestUpdatePurchasePayment:
 
         assert updated.fecha_pago == '2026-10-05'
         assert supplier.cuenta_corriente == Decimal('7000.00')
-        assert service.supplier_repository.updated == []
+        assert service.account_service.account_repository.updated == []
         assert _applied(service, payment) == [(compra, Decimal('3000.00'))]
 
     def test_subir_importe_descuenta_la_diferencia_de_la_cuenta_corriente(self):
@@ -903,7 +878,7 @@ class TestUpdatePurchasePayment:
         })
 
         assert _applied(service, payment) == [(first, Decimal('500.00')), (second, Decimal('1500.00'))]
-        assert service.supplier_repository.updated == []
+        assert service.account_service.account_repository.updated == []
 
     def test_compras_vacias_pasan_el_pago_a_cuenta(self):
         service = _make_service()
@@ -1046,3 +1021,84 @@ class TestReducePaymentAmount:
         reduce_payment_amount(repo, payment, Decimal('500.00'))
 
         assert payment.importe_abonado == Decimal('0.00')
+
+
+# ── Tests: movimientos de cuenta corriente ────────────────────────────────────
+
+def _movements(service):
+    return service.account_service.account_repository.movements
+
+
+def _summary(movement):
+    return (movement.tipo, movement.saldo_anterior, movement.importe, movement.saldo_posterior)
+
+
+@pytest.mark.django_db
+class TestPaymentAccountMovements:
+
+    def setup_method(self):
+        self.tipo_efectivo = make_payment_type(descripcion='Efectivo')
+
+    def _create(self, service, supplier, amount='1000000.00'):
+        return service.create_payment({
+            'proveedor': supplier,
+            'compras': [],
+            'importe_abonado': Decimal(amount),
+            'tipo_pago': self.tipo_efectivo,
+            'fecha_pago': datetime.date(2026, 12, 1),
+        })
+
+    def test_create_registra_el_pago_con_el_saldo_antes_y_despues(self):
+        service = _make_service()
+        supplier = mock_supplier(cuenta_corriente=Decimal('3730000.00'))
+
+        payment = self._create(service, supplier)
+
+        [movement] = _movements(service)
+        assert _summary(movement) == (
+            AccountMovementType.PAYMENT, Decimal('3730000.00'), Decimal('-1000000.00'), Decimal('2730000.00'),
+        )
+        assert movement.fecha == datetime.date(2026, 12, 1)
+        assert movement.origin == {'pago_compra': payment}
+
+    def test_update_de_importe_registra_la_diferencia_como_edicion(self):
+        service = _make_service()
+        supplier = mock_supplier(cuenta_corriente=Decimal('3730000.00'))
+        payment = self._create(service, supplier)
+
+        service.update_payment(payment.id, {'importe_abonado': Decimal('1200000.00'), 'fecha_pago': payment.fecha_pago})
+
+        edit = _movements(service)[-1]
+        assert _summary(edit) == (
+            AccountMovementType.PAYMENT_EDIT, Decimal('2730000.00'), Decimal('-200000.00'), Decimal('2530000.00'),
+        )
+        assert edit.fecha == timezone.localdate()
+        assert edit.origin == {'pago_compra': payment}
+
+    def test_update_sin_cambio_de_importe_no_registra_movimiento(self):
+        service = _make_service()
+        payment = self._create(service, mock_supplier(cuenta_corriente=Decimal('0')))
+
+        service.update_payment(payment.id, {'importe_abonado': payment.importe_abonado, 'fecha_pago': payment.fecha_pago})
+
+        assert len(_movements(service)) == 1
+
+    def test_cancel_registra_la_anulacion_y_la_compra_no_cambia(self):
+        # Pago, compra y anulación del pago: cada movimiento queda con su foto.
+        service = _make_service()
+        supplier = mock_supplier(cuenta_corriente=Decimal('3730000.00'))
+        payment = self._create(service, supplier)
+        purchase = service.account_service.record_movement(
+            supplier, AccountMovementType.PURCHASE, Decimal('450000.00'), datetime.date(2026, 12, 2),
+        )
+
+        service.cancel_payment(payment.id)
+
+        cancellation = _movements(service)[-1]
+        assert _summary(cancellation) == (
+            AccountMovementType.PAYMENT_CANCEL, Decimal('3180000.00'), Decimal('1000000.00'), Decimal('4180000.00'),
+        )
+        assert cancellation.origin == {'pago_compra': payment}
+        assert (purchase.saldo_anterior, purchase.saldo_posterior) == (Decimal('2730000.00'), Decimal('3180000.00'))
+        assert supplier.cuenta_corriente == Decimal('4180000.00')
+

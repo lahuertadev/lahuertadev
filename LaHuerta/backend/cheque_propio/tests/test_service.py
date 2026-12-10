@@ -3,6 +3,7 @@ import pytest
 from datetime import date, timedelta
 from decimal import Decimal
 from unittest.mock import Mock
+from django.utils import timezone
 
 from cheque_propio.models import OwnCheck
 from cheque_propio.service import OwnCheckService
@@ -15,6 +16,8 @@ from cheque_propio.exceptions import (
 from core.tests.mocks import (
     mock_own_check, mock_purchase, mock_purchase_application, mock_purchase_payment, mock_supplier,
 )
+from proveedor.constants import AccountMovementType
+from proveedor.tests.fakes import make_account_service
 
 
 def _make_own_check(numero=1001, importe=Decimal('1000.00'), used_in_purchase=False, payment_state='VIGENTE'):
@@ -246,13 +249,6 @@ def test_cash_sin_fecha_deposito_success():
 
 # ── CANCEL ───────────────────────────────────────────────────────────────────
 
-class FakeSupplierRepo:
-    def __init__(self):
-        self.updated = []
-
-    def update_balance(self, supplier):
-        self.updated.append(supplier.cuenta_corriente)
-
 
 class FakePaymentRepo:
     def __init__(self):
@@ -299,8 +295,8 @@ def _make_service_with_cancel_deps():
     repo = Mock()
     repo.update.side_effect = _update_side_effect
     payment_repo = FakePaymentRepo()
-    supplier_repo = FakeSupplierRepo()
-    service = OwnCheckService(repo, payment_repository=payment_repo, supplier_repository=supplier_repo)
+    account_service, supplier_repo = make_account_service()
+    service = OwnCheckService(repo, payment_repository=payment_repo, account_service=account_service)
     return service, repo, payment_repo, supplier_repo
 
 
@@ -484,3 +480,36 @@ def test_reject_pago_con_otros_cheques_descuenta_solo_su_parte_desde_la_compra_m
     assert supplier.cuenta_corriente == Decimal('2500.00')
     assert payment.importe_abonado == Decimal('500.00')
     assert _applied(payment) == [(older, Decimal('500.00')), (newer, Decimal('0.00'))]
+
+
+# ── MOVIMIENTOS DE CUENTA CORRIENTE ──────────────────────────────────────────
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('action, movement_type', [
+    ('reject_check', AccountMovementType.OWN_CHECK_REJECTED),
+    ('cancel_check', AccountMovementType.OWN_CHECK_CANCELLED),
+])
+def test_sacar_el_cheque_del_pago_registra_el_movimiento(action, movement_type):
+    supplier = mock_supplier(cuenta_corriente=Decimal('5000.00'))
+    payment = _payment_with_purchases(supplier, Decimal('1000.00'), [])
+    service, _, __, supplier_repo = _make_service_with_cancel_deps()
+    own_check = _check_in(payment)
+
+    getattr(service, action)(own_check)
+
+    [movement] = supplier_repo.movements
+    assert (movement.tipo, movement.saldo_anterior, movement.importe, movement.saldo_posterior) == (
+        movement_type, Decimal('5000.00'), Decimal('1000.00'), Decimal('6000.00'),
+    )
+    assert movement.fecha == timezone.localdate()
+    assert movement.origin == {'cheque_propio': own_check}
+
+
+@pytest.mark.django_db
+def test_anular_un_cheque_sin_pago_no_registra_movimiento():
+    service, _, __, supplier_repo = _make_service_with_cancel_deps()
+
+    service.cancel_check(mock_own_check(estado=OwnCheck.State.EMITIDO))
+
+    assert supplier_repo.movements == []
+

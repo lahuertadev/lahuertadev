@@ -222,3 +222,30 @@ test('un pago anulado sigue mostrando sus cheques: los liberados como "Liberado"
   expect(screen.getByText('Liberado')).toBeInTheDocument();
   expect(screen.getByText('Rechazado')).toBeInTheDocument();
 });
+
+describe('cuenta corriente del proveedor', () => {
+  test('muestra el pago y el cheque rechazado con el saldo antes y después', async () => {
+    axios.get.mockResolvedValue({
+      data: {
+        ...ON_ACCOUNT_PAYMENT,
+        account_movements: [
+          { id: 1, fecha: '2026-10-29', tipo: 'PAGO', descripcion: 'Pago', importe: '-150000.00', saldo_anterior: '500000.00', saldo_posterior: '350000.00', numero_cheque: null },
+          { id: 2, fecha: '2026-11-10', tipo: 'CHEQUE_CLIENTE_RECHAZADO', descripcion: 'Cheque de cliente rechazado', importe: '150000.00', saldo_anterior: '350000.00', saldo_posterior: '500000.00', numero_cheque: '4521' },
+        ],
+      },
+    });
+    renderDetail();
+
+    expect(await screen.findByRole('heading', { name: 'Cuenta corriente del proveedor' })).toBeInTheDocument();
+    expect(screen.getByText('-$150.000,00')).toBeInTheDocument();
+    expect(screen.getByText('10-11-2026 · Cheque N° 4521')).toBeInTheDocument();
+  });
+
+  test('un pago sin movimientos registrados no muestra la sección', async () => {
+    axios.get.mockResolvedValue({ data: { ...ON_ACCOUNT_PAYMENT, account_movements: [] } });
+    renderDetail();
+
+    await screen.findByText('A cuenta');
+    expect(screen.queryByRole('heading', { name: 'Cuenta corriente del proveedor' })).toBeNull();
+  });
+});

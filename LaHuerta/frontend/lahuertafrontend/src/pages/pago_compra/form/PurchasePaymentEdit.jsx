@@ -3,7 +3,7 @@ import { Formik, Form } from 'formik';
 import * as Yup from 'yup';
 import { useNavigate, useParams } from 'react-router-dom';
 import axios from 'axios';
-import { buyUrl, purchasePaymentUrl } from '../../../constants/urls';
+import { buyUrl, purchasePaymentUrl, supplierUrl } from '../../../constants/urls';
 import { currentBuys, formatBuyNumber, isCancelledPayment } from '../../../constants/purchasePaymentTypes';
 import { formatCurrency } from '../../../utils/currency';
 import { formatSupplierLabel } from '../../../utils/supplier';
@@ -15,6 +15,7 @@ import AmountInput from '../../../components/AmountInput';
 import BackButton from '../../../components/BackButton';
 import FormActions from '../../../components/FormActions';
 import RequiredMark from '../../../components/RequiredMark';
+import BalancePreview from '../../proveedor/shared/BalancePreview';
 import PurchaseAllocationList, { ALLOCATION_HELP_TEXT } from '../shared/PurchaseAllocationList';
 import { allocationErrors, applicationsPayload, onAccountAmount, releasedBuys, sortOldestFirst } from '../shared/allocation';
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLongOutlined';
@@ -106,6 +107,7 @@ const PurchasePaymentEdit = () => {
   const { showToast } = useToast();
   const [payment, setPayment] = useState(null);
   const [buys, setBuys] = useState(null);
+  const [supplier, setSupplier] = useState(null);
   const [loadError, setLoadError] = useState(false);
   const [toast, setToast] = useState({ open: false, message: '' });
   // Edición pendiente de confirmar porque deja compras sin cubrir: { values, helpers, released }.
@@ -115,9 +117,13 @@ const PurchasePaymentEdit = () => {
     const load = async () => {
       try {
         const { data } = await axios.get(`${purchasePaymentUrl}${id}/`);
-        const { data: supplierBuys } = await axios.get(`${buyUrl}?proveedor_id=${data.proveedor.id}`);
+        const [{ data: supplierBuys }, { data: supplierData }] = await Promise.all([
+          axios.get(`${buyUrl}?proveedor_id=${data.proveedor.id}`),
+          axios.get(`${supplierUrl}${data.proveedor.id}/`),
+        ]);
         setPayment(data);
         setBuys(editableBuys(supplierBuys, data));
+        setSupplier(supplierData);
       } catch {
         setLoadError(true);
       }
@@ -129,7 +135,7 @@ const PurchasePaymentEdit = () => {
     return <p className="w-full max-w-5xl mx-auto text-sm text-red-500">Error al cargar el pago.</p>;
   }
 
-  if (!payment || !buys) {
+  if (!payment || !buys || !supplier) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
         <div className="w-12 h-12 border-4 border-t-4 border-blue-500 border-t-transparent rounded-full animate-spin" />
@@ -282,6 +288,13 @@ const PurchasePaymentEdit = () => {
                   : 'La diferencia con el importe anterior se ajusta en la cuenta corriente del proveedor.'}
               </p>
             </div>
+            {/* El saldo actual ya descuenta el importe anterior del pago: se mueve solo la diferencia. */}
+            <BalancePreview
+              className="md:col-span-2"
+              current={supplier.cuenta_corriente}
+              change={-((parseFloat(values.amount) || 0) - (parseFloat(payment.importe_abonado) || 0))}
+              afterLabel="Saldo después de editar"
+            />
           </SectionCard>
 
           <SectionCard icon={<ShoppingCartIcon sx={{ fontSize: 20 }} />} title="Compras que cubre" cols={1} helpText={ALLOCATION_HELP_TEXT}>

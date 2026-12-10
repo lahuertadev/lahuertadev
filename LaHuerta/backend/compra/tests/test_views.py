@@ -106,7 +106,9 @@ class TestBuyBulkCreate:
         assert response.status_code == 207
         assert [created['index'] for created in response.data['creadas']] == [0]
         assert [error['index'] for error in response.data['errores']] == [1]
-        assert 'items' in response.data['errores'][0]['errores']
+        assert response.data['errores'][0]['errores']['non_field_errors'] == [
+            'Cargá el importe de la compra o el detalle de productos.'
+        ]
         assert Compra.objects.count() == 1
 
     def test_todas_invalidas_responde_400_sin_guardar(self, factory, db_setup):
@@ -552,3 +554,186 @@ def test_list_informa_los_pagos_vigentes_de_cada_compra(factory):
     response = BuyViewSet().list(Request(factory.get('/buy/', {'proveedor_id': supplier.id}), parsers=[JSONParser()]))
 
     assert response.data[0]['current_payments'] == [{'id': current.id, 'importe_aplicado': Decimal('400.00')}]
+
+
+# ── Tests: movimientos de cuenta corriente en el detalle ──────────────────────
+
+def _post_buy(factory, data):
+    view = BuyViewSet.as_view({'post': 'create'})
+    request = factory.post('/buy/', data, format='json')
+    force_authenticate(request, user=Mock(is_authenticated=True))
+    return view(request)
+
+
+def _buy_detail(factory, buy_id):
+    view = BuyViewSet.as_view({'get': 'retrieve'})
+    request = factory.get(f'/buy/{buy_id}/')
+    force_authenticate(request, user=Mock(is_authenticated=True))
+    return view(request, pk=buy_id).data
+
+
+def _movement_summary(movements):
+    return [(m['tipo'], m['saldo_anterior'], m['importe'], m['saldo_posterior']) for m in movements]
+
+
+@pytest.mark.django_db
+class TestBuyAccountMovements:
+
+    def test_el_detalle_muestra_la_cuenta_corriente_antes_y_despues_de_la_compra(self, factory, db_setup):
+        supplier = db_setup['supplier_a']
+        supplier.cuenta_corriente = Decimal('2730000.00')
+        supplier.save()
+
+        created = _post_buy(factory, {
+            'proveedor': supplier.id, 'fecha': '2026-12-02', 'items': [_item(db_setup['product_1'], '450000.00')],
+        })
+        detail = _buy_detail(factory, created.data['id'])
+
+        assert _movement_summary(detail['account_movements']) == [
+            ('COMPRA', '2730000.00', '450000.00', '3180000.00'),
+        ]
+        movement = detail['account_movements'][0]
+        assert movement['descripcion'] == 'Compra'
+        assert movement['fecha'] == '2026-12-02'
+        assert movement['numero_cheque'] is None
+        assert _balance(supplier) == Decimal('3180000.00')
+
+    def test_la_anulacion_se_suma_como_otro_movimiento_sin_cambiar_el_de_la_compra(self, factory, db_setup):
+        supplier = db_setup['supplier_a']
+        created = _post_buy(factory, {
+            'proveedor': supplier.id, 'fecha': '2026-12-02', 'items': [_item(db_setup['product_1'], '1000.00')],
+        })
+
+        _cancel(factory, created.data['id'])
+        detail = _buy_detail(factory, created.data['id'])
+
+        assert _movement_summary(detail['account_movements']) == [
+            ('COMPRA', '0.00', '1000.00', '1000.00'),
+            ('ANULACION_COMPRA', '1000.00', '-1000.00', '0.00'),
+        ]
+
+    def test_una_compra_cargada_sin_movimientos_registrados_no_tiene_movimientos(self, factory):
+        buy = make_purchase()
+
+        assert _buy_detail(factory, buy.id)['account_movements'] == []
+
+    def test_el_listado_no_expone_los_movimientos(self, factory):
+        make_purchase()
+
+        response = BuyViewSet().list(Request(factory.get('/buy/'), parsers=[JSONParser()]))
+
+        assert 'account_movements' not in response.data[0]
+
+
+# ── Tests: compra solo con el importe total ───────────────────────────────────
+
+def _patch_buy(factory, buy_id, data):
+    view = BuyViewSet.as_view({'patch': 'partial_update'})
+    request = factory.patch(f'/buy/{buy_id}/', data, format='json')
+    force_authenticate(request, user=Mock(is_authenticated=True))
+    return view(request, pk=buy_id)
+
+
+@pytest.mark.django_db
+class TestBuyTotalOnly:
+
+    def test_crea_la_compra_solo_con_el_importe_y_sin_productos(self, factory, db_setup):
+        supplier = db_setup['supplier_a']
+
+        response = _post_buy(factory, {
+            'proveedor': supplier.id, 'fecha': '2026-12-10', 'importe': '2000000.00', 'senia': '200000.00',
+        })
+
+        assert response.status_code == 201
+        assert response.data['importe'] == '2000000.00'
+        assert response.data['items'] == []
+        assert _balance(supplier) == Decimal('1800000.00')
+
+    def test_con_productos_el_importe_se_sigue_calculando(self, factory, db_setup):
+        response = _post_buy(factory, {
+            'proveedor': db_setup['supplier_a'].id, 'fecha': '2026-12-10',
+            'items': [_item(db_setup['product_1'], '300.00'), _item(db_setup['product_2'], '200.00')],
+        })
+
+        assert response.status_code == 201
+        assert response.data['importe'] == '500.00'
+        assert len(response.data['items']) == 2
+
+    def test_importe_y_productos_juntos_se_rechaza(self, factory, db_setup):
+        response = _post_buy(factory, {
+            'proveedor': db_setup['supplier_a'].id, 'fecha': '2026-12-10', 'importe': '500.00',
+            'items': [_item(db_setup['product_1'])],
+        })
+
+        assert response.status_code == 400
+        assert 'no los dos' in str(response.data['non_field_errors'][0])
+        assert not Compra.objects.exists()
+
+    @pytest.mark.parametrize('extra', [{}, {'items': []}])
+    def test_sin_importe_ni_productos_se_rechaza(self, factory, db_setup, extra):
+        response = _post_buy(factory, {'proveedor': db_setup['supplier_a'].id, 'fecha': '2026-12-10', **extra})
+
+        assert response.status_code == 400
+        assert response.data['non_field_errors'][0] == 'Cargá el importe de la compra o el detalle de productos.'
+
+    @pytest.mark.parametrize('amount', ['0', '-10.00'])
+    def test_importe_cero_o_negativo_se_rechaza(self, factory, db_setup, amount):
+        response = _post_buy(factory, {'proveedor': db_setup['supplier_a'].id, 'fecha': '2026-12-10', 'importe': amount})
+
+        assert response.status_code == 400
+        assert 'importe' in response.data
+
+    def test_la_carga_masiva_acepta_compras_solo_con_el_importe(self, factory, db_setup):
+        response = _post_bulk(factory, {
+            'fecha': '2026-12-10',
+            'compras': [
+                {'proveedor': db_setup['supplier_a'].id, 'importe': '2000000.00'},
+                {'proveedor': db_setup['supplier_b'].id, 'items': [_item(db_setup['product_1'], '350.00')]},
+            ],
+        })
+
+        assert response.status_code == 201
+        assert Compra.objects.get(proveedor=db_setup['supplier_a']).importe == Decimal('2000000.00')
+        assert Compra.objects.get(proveedor=db_setup['supplier_b']).importe == Decimal('350.00')
+
+    def test_editar_con_importe_quita_el_detalle_y_ajusta_la_cuenta_corriente(self, factory, db_setup):
+        supplier = db_setup['supplier_a']
+        created = _post_buy(factory, {
+            'proveedor': supplier.id, 'fecha': '2026-12-10', 'items': [_item(db_setup['product_1'], '1000.00')],
+        })
+
+        response = _patch_buy(factory, created.data['id'], {'importe': '1500.00', 'items': []})
+
+        assert response.status_code == 200
+        assert response.data['importe'] == '1500.00'
+        assert response.data['items'] == []
+        assert _balance(supplier) == Decimal('1500.00')
+
+    def test_editar_una_compra_solo_total_cargandole_el_detalle(self, factory, db_setup):
+        supplier = db_setup['supplier_a']
+        created = _post_buy(factory, {'proveedor': supplier.id, 'fecha': '2026-12-10', 'importe': '1000.00'})
+
+        response = _patch_buy(factory, created.data['id'], {'items': [_item(db_setup['product_1'], '800.00')]})
+
+        assert response.status_code == 200
+        assert response.data['importe'] == '800.00'
+        assert len(response.data['items']) == 1
+        assert _balance(supplier) == Decimal('800.00')
+
+    def test_editar_con_importe_y_productos_juntos_se_rechaza(self, factory, db_setup):
+        created = _post_buy(factory, {'proveedor': db_setup['supplier_a'].id, 'fecha': '2026-12-10', 'importe': '1000.00'})
+
+        response = _patch_buy(factory, created.data['id'], {'importe': '500.00', 'items': [_item(db_setup['product_1'])]})
+
+        assert response.status_code == 400
+        assert Compra.objects.get(id=created.data['id']).importe == Decimal('1000.00')
+
+    def test_editar_dejando_el_detalle_vacio_sin_importe_se_rechaza(self, factory, db_setup):
+        created = _post_buy(factory, {
+            'proveedor': db_setup['supplier_a'].id, 'fecha': '2026-12-10', 'items': [_item(db_setup['product_1'])],
+        })
+
+        response = _patch_buy(factory, created.data['id'], {'items': []})
+
+        assert response.status_code == 400
+        assert 'items' in response.data

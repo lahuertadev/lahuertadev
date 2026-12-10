@@ -8,6 +8,7 @@ from cheque_propio.exceptions import OwnCheckNotFoundException
 from cheque_propio.models import OwnCheck
 from compra.constants import BuyState
 from compra.service import BuyService
+from proveedor.constants import AccountMovementType
 from .constants import PAYMENT_TYPE_CHECK, PAYMENT_TYPE_OWN_CHECK, PaymentState
 from .exceptions import (
     PaymentApplicationsExceedAmountException,
@@ -54,11 +55,11 @@ def reduce_payment_amount(payment_repository, payment, amount):
 
 class PurchasePaymentService:
 
-    def __init__(self, payment_repository, check_repository, check_service, supplier_repository, own_check_repository=None):
+    def __init__(self, payment_repository, check_repository, check_service, account_service, own_check_repository=None):
         self.payment_repository = payment_repository
         self.check_repository = check_repository
         self.check_service = check_service
-        self.supplier_repository = supplier_repository
+        self.account_service = account_service
         self.own_check_repository = own_check_repository
 
     @transaction.atomic
@@ -102,8 +103,9 @@ class PurchasePaymentService:
             self.check_service.endorse_check(check, payment)
             self.payment_repository.add_client_check_use(payment, check)
 
-        supplier.cuenta_corriente -= amount_paid
-        self.supplier_repository.update_balance(supplier)
+        self.account_service.record_movement(
+            supplier, AccountMovementType.PAYMENT, -amount_paid, payment.fecha_pago, pago_compra=payment,
+        )
 
         return payment
 
@@ -203,10 +205,10 @@ class PurchasePaymentService:
         if 'compras' in data:
             self.payment_repository.replace_purchase_applications(payment, applications)
 
-        if difference:
-            supplier = payment.proveedor
-            supplier.cuenta_corriente -= difference
-            self.supplier_repository.update_balance(supplier)
+        self.account_service.record_movement(
+            payment.proveedor, AccountMovementType.PAYMENT_EDIT, -difference, timezone.localdate(),
+            pago_compra=payment,
+        )
 
         return self.payment_repository.update(payment, {
             'importe_abonado': new_amount,
@@ -250,9 +252,10 @@ class PurchasePaymentService:
             if own_check.estado == OwnCheck.State.EMITIDO:
                 self.own_check_repository.update(own_check, {'pago_compra': None})
 
-        supplier = payment.proveedor
-        supplier.cuenta_corriente += payment.importe_abonado
-        self.supplier_repository.update_balance(supplier)
+        self.account_service.record_movement(
+            payment.proveedor, AccountMovementType.PAYMENT_CANCEL, payment.importe_abonado,
+            timezone.localdate(), pago_compra=payment,
+        )
 
         return self.payment_repository.update(payment, {
             'estado_pago': PaymentState.ANULADO,

@@ -16,6 +16,7 @@ from core.tests.factories import (
     make_bank, make_own_check, make_payment_type, make_purchase, make_purchase_payment, make_supplier,
 )
 from core.tests.mocks import mock_bank, mock_own_check, mock_own_check_use, mock_purchase_payment, mock_supplier
+from proveedor.tests.fakes import make_account_service
 
 
 def _default_bank():
@@ -391,6 +392,7 @@ def test_cancel_success_revierte_pagos(factory, viewset):
     supplier = mock_supplier(cuenta_corriente=Decimal('1000.00'))
     payment = mock_purchase_payment(importe_abonado=Decimal('500.00'), proveedor=supplier)
     viewset.repository._add(1001, importe=Decimal('500.00'), estado=OwnCheck.State.EMITIDO, pagocompra_list=[payment])
+    viewset.service.account_service = make_account_service()[0]
     viewset.service.payment_repository = Mock()
     viewset.service.payment_repository.get_purchase_applications_newest_first.return_value = []
 
@@ -510,7 +512,7 @@ def test_reject_success(factory, viewset):
     supplier = mock_supplier(cuenta_corriente=Decimal('0.00'))
     payment = mock_purchase_payment(proveedor=supplier, importe_abonado=Decimal('1000.00'))
     viewset.repository._add(1001, estado=OwnCheck.State.COBRADO, pagocompra_list=[payment])
-    viewset.service.supplier_repository = Mock()
+    viewset.service.account_service = make_account_service()[0]
     viewset.service.payment_repository = Mock()
     viewset.service.payment_repository.get_purchase_applications_newest_first.return_value = []
 

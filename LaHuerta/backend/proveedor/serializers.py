@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from core.mixins import CapitalizedFieldsMixin
-from .models import Proveedor
+from .models import Proveedor, MovimientoCuentaCorrienteProveedor
 from mercado.models import Mercado
 from mercado.serializers import MarketSerializer
 from .exceptions import SupplierNameAlreadyExistsException
@@ -97,4 +97,24 @@ class SupplierSerializer(serializers.ModelSerializer):
             'cuenta_corriente',
             'nombre_fantasia',
             'mercado',
+        ]
+
+
+class SupplierAccountMovementSerializer(serializers.ModelSerializer):
+    '''
+    Movimiento de la cuenta corriente del proveedor, para los detalles de compras y pagos: el saldo
+    antes y después de la operación. numero_cheque: el del cheque rechazado o anulado, si lo hay.
+    '''
+    descripcion = serializers.CharField(source='get_tipo_display', read_only=True)
+    numero_cheque = serializers.SerializerMethodField()
+
+    def get_numero_cheque(self, obj):
+        check = obj.cheque or obj.cheque_propio
+        return check.numero if check else None
+
+    class Meta:
+        model = MovimientoCuentaCorrienteProveedor
+        fields = [
+            'id', 'fecha', 'tipo', 'descripcion', 'importe', 'saldo_anterior', 'saldo_posterior',
+            'numero_cheque',
         ]

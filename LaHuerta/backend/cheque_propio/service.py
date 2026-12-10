@@ -3,6 +3,7 @@ from django.utils import timezone
 from pago_compra.service import reduce_payment_amount
 from .models import OwnCheck
 from pago_compra.constants import PaymentState
+from proveedor.constants import AccountMovementType
 from .exceptions import (
     OwnCheckInvalidTransitionException,
     OwnCheckAlreadyExistsException,
@@ -13,10 +14,10 @@ from .exceptions import (
 
 class OwnCheckService:
 
-    def __init__(self, own_check_repository, payment_repository=None, supplier_repository=None):
+    def __init__(self, own_check_repository, payment_repository=None, account_service=None):
         self.own_check_repository = own_check_repository
         self.payment_repository = payment_repository
-        self.supplier_repository = supplier_repository
+        self.account_service = account_service
 
     def create_own_check(self, data: dict):
         self._validate_no_duplicate(data['numero'], data['banco'])
@@ -75,7 +76,7 @@ class OwnCheckService:
         if own_check.estado != OwnCheck.State.EMITIDO:
             raise OwnCheckInvalidTransitionException('Solo se pueden anular cheques en estado EMITIDO.')
 
-        self._take_out_of_payment(own_check)
+        self._take_out_of_payment(own_check, AccountMovementType.OWN_CHECK_CANCELLED)
         self.own_check_repository.update(own_check, {'estado': OwnCheck.State.ANULADO})
         return own_check
 
@@ -88,7 +89,7 @@ class OwnCheckService:
         if not self._current_payment(own_check):
             raise OwnCheckInvalidTransitionException('No se puede rechazar un cheque que no está asociado a ningún pago.')
 
-        self._take_out_of_payment(own_check)
+        self._take_out_of_payment(own_check, AccountMovementType.OWN_CHECK_REJECTED)
         self.own_check_repository.update(own_check, {'estado': OwnCheck.State.RECHAZADO})
         return own_check
 
@@ -98,15 +99,15 @@ class OwnCheckService:
         payment = own_check.pago_compra
         return payment if payment and payment.estado_pago == PaymentState.VIGENTE else None
 
-    def _take_out_of_payment(self, own_check):
+    def _take_out_of_payment(self, own_check, movement_type):
         '''
-        Si el cheque está en un pago vigente, le devuelve su importe al proveedor y lo descuenta
-        del pago (ver reduce_payment_amount). El cheque sigue vinculado al pago como registro.
+        Si el cheque está en un pago vigente, devuelve su importe a la CC y lo descuenta del pago.
+        El cheque sigue vinculado al pago como registro.
         '''
         payment = self._current_payment(own_check)
         if not payment:
             return
-        supplier = payment.proveedor
-        supplier.cuenta_corriente += own_check.importe
-        self.supplier_repository.update_balance(supplier)
+        self.account_service.record_movement(
+            payment.proveedor, movement_type, own_check.importe, timezone.localdate(), cheque_propio=own_check,
+        )
         reduce_payment_amount(self.payment_repository, payment, own_check.importe)

@@ -45,7 +45,8 @@ from municipio.models import Municipio
 from pago_cliente.models import PagoCliente
 from pago_compra.models import PagoCompra, ImputacionPago, PagoCompraCheque, PagoCompraChequePropio
 from producto.models import Producto
-from proveedor.models import Proveedor
+from proveedor.constants import AccountMovementType
+from proveedor.models import Proveedor, MovimientoCuentaCorrienteProveedor
 from provincia.models import Provincia
 from tipo_condicion_iva.models import TipoCondicionIva
 from tipo_contenedor.models import TipoContenedor
@@ -421,6 +422,28 @@ def mock_empty_movement(**overrides):
         'proveedor': _related(overrides, 'proveedor', mock_supplier),
     }
     return _build(MovimientoVacio, data, overrides)
+
+
+def mock_supplier_account_movement(**overrides):
+    data = {
+        'id': _next(),
+        'fecha': DEFAULT_DATE,
+        'fecha_hora_carga': datetime.datetime(2026, 1, 15, 10, 0),
+        'tipo': AccountMovementType.MANUAL_ADJUSTMENT,
+        'importe': Decimal('1000.00'),
+        'saldo_anterior': Decimal('0.00'),
+        'saldo_posterior': Decimal('1000.00'),
+        'proveedor': _related(overrides, 'proveedor', mock_supplier),
+        'compra': None,
+        'pago_compra': None,
+        'movimiento_vacio': None,
+        'cheque': None,
+        'cheque_propio': None,
+    }
+    movement = _build(MovimientoCuentaCorrienteProveedor, data, overrides)
+    # El serializer muestra la descripción del tipo, como el modelo.
+    movement.get_tipo_display = lambda: AccountMovementType(movement.tipo).label
+    return movement
 
 
 # --- Cheques ---

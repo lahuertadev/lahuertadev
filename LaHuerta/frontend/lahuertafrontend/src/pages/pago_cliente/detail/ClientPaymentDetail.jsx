@@ -26,35 +26,15 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import BlockIcon from '@mui/icons-material/Block';
 import ErrorIcon from '@mui/icons-material/ErrorOutline';
 import CancelClientPaymentMessage from '../shared/CancelClientPaymentMessage';
+import DetailSection, { DetailField, detailLabelCls } from '../../../components/DetailSection';
 
-const labelCls = 'block text-[0.6875rem] font-bold text-on-surface-muted uppercase tracking-wider mb-1.5';
-
-// danger: la sección de la anulación, con el ícono y el borde en rojo.
-const SectionCard = ({ icon, title, children, cols = 3, danger = false }) => (
-  <section className="space-y-3">
-    <div className="flex items-center gap-2 px-1">
-      <span className={danger ? 'text-red-500' : 'text-blue-lahuerta'}>{icon}</span>
-      <h2 className="text-base font-semibold text-on-surface">{title}</h2>
-    </div>
-    <div className={`bg-surface-card p-6 rounded-xl shadow-sm border ${danger ? 'border-red-500/40' : 'border-border-subtle'} grid grid-cols-1 md:grid-cols-${cols} gap-6`}>
-      {children}
-    </div>
-  </section>
-);
-
-const Field = ({ label, value }) => (
-  <div className="flex flex-col gap-1">
-    <span className={labelCls}>{label}</span>
-    <span className="text-sm text-on-surface">{value || '—'}</span>
-  </div>
-);
 
 // Estado del cheque con el mismo formato y colores que en el listado de Cheques.
 const CheckStateBadge = ({ state }) => {
   const cfg = CHECK_STATE_CONFIG[state] || { label: state, ...BADGE_COLORS.gray };
   return (
     <div className="flex flex-col gap-1">
-      <span className={labelCls}>Estado</span>
+      <span className={detailLabelCls}>Estado</span>
       <Badge color={cfg} label={cfg.label || '—'} />
     </div>
   );
@@ -146,27 +126,27 @@ const ClientPaymentDetail = () => {
 
       {/* Anulación (solo si está anulado): lo primero que se ve de un pago anulado, con el estado, la fecha y el motivo. */}
       {cancelled && (
-        <SectionCard icon={<BlockIcon sx={{ fontSize: 20 }} />} title="Anulación" danger>
+        <DetailSection icon={<BlockIcon sx={{ fontSize: 20 }} />} title="Anulación" danger>
           <div className="flex flex-col gap-1">
-            <span className={labelCls}>Estado</span>
+            <span className={detailLabelCls}>Estado</span>
             <StatusBadge tone="danger" label="Anulado" />
           </div>
-          <Field label="Fecha de anulación" value={payment.fecha_anulacion && formatDate(payment.fecha_anulacion)} />
-          <Field label="Motivo" value={payment.motivo_anulacion} />
-        </SectionCard>
+          <DetailField label="Fecha de anulación" value={payment.fecha_anulacion && formatDate(payment.fecha_anulacion)} />
+          <DetailField label="Motivo" value={payment.motivo_anulacion} />
+        </DetailSection>
       )}
 
       {/* 1. Cliente */}
-      <SectionCard icon={<PersonIcon sx={{ fontSize: 20 }} />} title="Cliente" cols={3}>
-        <Field label="Razón Social" value={payment.cliente.razon_social} />
-        <Field label="CUIT" value={payment.cliente.cuit} />
-      </SectionCard>
+      <DetailSection icon={<PersonIcon sx={{ fontSize: 20 }} />} title="Cliente" cols={3}>
+        <DetailField label="Razón Social" value={payment.cliente.razon_social} />
+        <DetailField label="CUIT" value={payment.cliente.cuit} />
+      </DetailSection>
 
       {/* 2. Datos del pago */}
-      <SectionCard icon={<PaymentsIcon sx={{ fontSize: 20 }} />} title="Datos del Pago">
-        <Field label="Fecha" value={formatDate(payment.fecha_pago)} />
+      <DetailSection icon={<PaymentsIcon sx={{ fontSize: 20 }} />} title="Datos del Pago">
+        <DetailField label="Fecha" value={formatDate(payment.fecha_pago)} />
         <div className="flex flex-col gap-1">
-          <span className={labelCls}>Importe</span>
+          <span className={detailLabelCls}>Importe</span>
           <span className="flex items-center gap-1.5">
             <span className={`text-sm font-semibold ${cancelled ? 'line-through text-on-surface-muted' : 'text-on-surface'}`}>
               {formatCurrency(payment.importe)}
@@ -174,17 +154,17 @@ const ClientPaymentDetail = () => {
             {amountNotice && <AlertIcon title={amountNotice} />}
           </span>
         </div>
-        <Field label="Tipo de pago" value={payment.tipo_pago.descripcion} />
+        <DetailField label="Tipo de pago" value={payment.tipo_pago.descripcion} />
         {/* Anulado ya se ve en la sección Anulación. */}
         {!cancelled && (
           <div className="flex flex-col gap-1">
-            <span className={labelCls}>Estado</span>
+            <span className={detailLabelCls}>Estado</span>
             <StatusBadge tone="success" label="Vigente" />
           </div>
         )}
         {payment.observaciones && (
           <div className="md:col-span-3 flex flex-col gap-1">
-            <span className={labelCls}>Observaciones</span>
+            <span className={detailLabelCls}>Observaciones</span>
             <span className="text-sm text-on-surface">{payment.observaciones}</span>
           </div>
         )}
@@ -194,11 +174,11 @@ const ClientPaymentDetail = () => {
             {checksNotice}
           </p>
         )}
-      </SectionCard>
+      </DetailSection>
 
       {/* 3. Cheques del pago (si aplica) */}
       {checks.length > 0 && (
-        <SectionCard
+        <DetailSection
           icon={<CreditCardIcon sx={{ fontSize: 20 }} />}
           title={checks.length > 1 ? `Cheques (${checks.length})` : 'Cheque'}
           cols={1}
@@ -207,7 +187,7 @@ const ClientPaymentDetail = () => {
             <div key={check.id} className="grid grid-cols-2 md:grid-cols-6 gap-6 pb-6 border-b border-border-subtle last:border-b-0 last:pb-0">
               {/* El número lleva al detalle del cheque. */}
               <div className="flex flex-col gap-1">
-                <span className={labelCls}>N° de cheque</span>
+                <span className={detailLabelCls}>N° de cheque</span>
                 <button
                   type="button"
                   onClick={() => navigate(`/check/detail/${check.id}`)}
@@ -216,14 +196,14 @@ const ClientPaymentDetail = () => {
                   {check.numero}
                 </button>
               </div>
-              <Field label="Banco" value={check.banco_descripcion} />
-              <Field label="Importe" value={formatCurrency(check.importe)} />
-              <Field label="Fecha de emisión" value={formatDate(check.fecha_emision)} />
-              <Field label="Fecha de depósito" value={formatDate(check.fecha_deposito)} />
+              <DetailField label="Banco" value={check.banco_descripcion} />
+              <DetailField label="Importe" value={formatCurrency(check.importe)} />
+              <DetailField label="Fecha de emisión" value={formatDate(check.fecha_emision)} />
+              <DetailField label="Fecha de depósito" value={formatDate(check.fecha_deposito)} />
               <CheckStateBadge state={check.estado} />
             </div>
           ))}
-        </SectionCard>
+        </DetailSection>
       )}
 
       {/* Acciones: en desktop abajo a la derecha (Volver va arriba, en PageHeader; Anular está en el listado);

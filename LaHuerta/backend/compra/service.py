@@ -10,7 +10,8 @@ from .exceptions import (
     BuySupplierChangeBlockedException,
 )
 from compra_producto.interfaces import IBuyProductRepository
-from proveedor.interfaces import ISupplierRepository
+from proveedor.constants import AccountMovementType
+from proveedor.service import SupplierAccountService
 from pago_compra.constants import PaymentState
 from .constants import BuyState, PAYMENT_STATUS_PAID, PAYMENT_STATUS_PARTIAL, PAYMENT_STATUS_PENDING
 
@@ -21,19 +22,19 @@ class BuyService:
         self,
         buy_repository: IBuyRepository,
         buy_product_repository: IBuyProductRepository,
-        supplier_repository: ISupplierRepository,
+        account_service: SupplierAccountService,
     ):
         self.buy_repository = buy_repository
         self.buy_product_repository = buy_product_repository
-        self.supplier_repository = supplier_repository
+        self.account_service = account_service
 
     @transaction.atomic
     def create_buy(self, data: dict):
-        products = data.pop('items')
+        products = data.pop('items', None) or []
         supplier = data['proveedor']
         sign = Decimal(str(data.get('senia', 0)))
 
-        amount = self._calculate_subtotal(products)
+        amount = self._calculate_subtotal(products) if products else Decimal(str(data['importe']))
 
         buy = self.buy_repository.create(
             proveedor=supplier,
@@ -42,20 +43,19 @@ class BuyService:
             senia=sign,
         )
 
-        self.buy_product_repository.create_products(buy, products)
+        if products:
+            self.buy_product_repository.create_products(buy, products)
 
-        # La CC refleja la deuda neta: importe total menos la seña ya abonada.
-        supplier.cuenta_corriente += amount - sign
-        self.supplier_repository.update_balance(supplier)
+        self.account_service.record_movement(
+            supplier, AccountMovementType.PURCHASE, amount - sign, buy.fecha, compra=buy,
+        )
 
         return buy
 
     def create_bulk_buys(self, buys: list[tuple[int, dict]]):
         '''
         Crea varias compras de forma independiente: cada una corre en su propia
-        transacción (create_buy), así una que falla no revierte las demás.
-        Recibe pares (index, data) y devuelve (created, failed) con esos mismos índices;
-        failed trae la excepción de cada compra para que la view la registre.
+        transacción (create_buy).
         '''
         created = []
         failed = []
@@ -94,11 +94,16 @@ class BuyService:
 
         products = data.get('items', None)
 
-        if products is not None:
-            # Importe es siempre el total bruto de la factura (sin descontar seña).
+        # Importe es siempre el total bruto de la factura (sin descontar seña).
+        if products:
             new_importe = self._calculate_subtotal(products)
             compra.importe = new_importe
             self.buy_product_repository.replace_products(compra, products)
+        elif 'importe' in data:
+            # Solo el total: la compra deja de tener detalle de productos.
+            new_importe = Decimal(str(data['importe']))
+            compra.importe = new_importe
+            self.buy_product_repository.replace_products(compra, [])
         else:
             new_importe = old_importe
 
@@ -106,7 +111,7 @@ class BuyService:
 
         # _adjust_supplier_balance trabaja con deudas netas (importe - seña).
         self._adjust_supplier_balance(
-            old_proveedor, new_proveedor,
+            compra, old_proveedor, new_proveedor,
             old_importe - old_senia,
             new_importe - new_senia,
         )
@@ -127,9 +132,10 @@ class BuyService:
         if buy.estado_compra == BuyState.ANULADA:
             raise BuyCancelBlockedException('La compra ya está anulada.')
 
-        supplier = buy.proveedor
-        supplier.cuenta_corriente -= (buy.importe - buy.senia)
-        self.supplier_repository.update_balance(supplier)
+        self.account_service.record_movement(
+            buy.proveedor, AccountMovementType.PURCHASE_CANCEL, -(buy.importe - buy.senia),
+            timezone.localdate(), compra=buy,
+        )
 
         return self.buy_repository.update(buy, {
             'estado_compra': BuyState.ANULADA,
@@ -185,20 +191,14 @@ class BuyService:
             for product in products
         )
 
-    def _adjust_supplier_balance(self, old_proveedor, new_proveedor, old_debt: Decimal, new_debt: Decimal) -> None:
-        proveedor_changed = old_proveedor != new_proveedor
-        debt_changed = old_debt != new_debt
+    def _adjust_supplier_balance(self, buy, old_proveedor, new_proveedor, old_debt: Decimal, new_debt: Decimal) -> None:
+        '''Registra la edición en la CC: la diferencia, o la deuda entera en cada proveedor si cambió.'''
+        today = timezone.localdate()
+        edit = AccountMovementType.PURCHASE_EDIT
 
-        if proveedor_changed:
-            old_proveedor.cuenta_corriente -= old_debt
-            self.supplier_repository.update_balance(old_proveedor)
-
-            new_proveedor.cuenta_corriente += new_debt
-            self.supplier_repository.update_balance(new_proveedor)
-
+        if old_proveedor != new_proveedor:
+            self.account_service.record_movement(old_proveedor, edit, -old_debt, today, compra=buy)
+            self.account_service.record_movement(new_proveedor, edit, new_debt, today, compra=buy)
             return
 
-        if debt_changed:
-            difference = new_debt - old_debt
-            old_proveedor.cuenta_corriente += difference
-            self.supplier_repository.update_balance(old_proveedor)
+        self.account_service.record_movement(old_proveedor, edit, new_debt - old_debt, today, compra=buy)

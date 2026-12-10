@@ -28,29 +28,9 @@ import { BADGE_COLORS } from '../../../constants/badgeColors';
 import Badge from '../../../components/Badge';
 import { PAYMENT_STATUS_CONFIG } from '../../../constants/grid/Compra';
 import { CANCEL_BUY_REASON, isCancelledBuy } from '../../../constants/buy';
+import DetailSection, { DetailField, detailLabelCls } from '../../../components/DetailSection';
+import AccountMovements from '../../proveedor/shared/AccountMovements';
 
-
-const labelCls = 'block text-[0.6875rem] font-bold text-on-surface-muted uppercase tracking-wider mb-1.5';
-
-// danger: la sección de la anulación, con el ícono y el borde en rojo.
-const SectionCard = ({ icon, title, children, cols = 3, danger = false }) => (
-  <section className="space-y-3">
-    <div className="flex items-center gap-2 px-1">
-      <span className={danger ? 'text-red-500' : 'text-blue-lahuerta'}>{icon}</span>
-      <h2 className="text-base font-semibold text-on-surface">{title}</h2>
-    </div>
-    <div className={`bg-surface-card p-6 rounded-xl shadow-sm border ${danger ? 'border-red-500/40' : 'border-border-subtle'} grid grid-cols-1 md:grid-cols-${cols} gap-6`}>
-      {children}
-    </div>
-  </section>
-);
-
-const Field = ({ label, value }) => (
-  <div className="flex flex-col gap-1">
-    <span className={labelCls}>{label}</span>
-    <span className="text-sm text-on-surface">{value || '—'}</span>
-  </div>
-);
 
 const CompraDetail = () => {
   const { id } = useParams();
@@ -139,47 +119,47 @@ const CompraDetail = () => {
 
       {/* Anulación (solo si está anulada): lo primero que se ve de una compra anulada, con la fecha y el motivo. */}
       {cancelled && (
-        <SectionCard icon={<BlockIcon sx={{ fontSize: 20 }} />} title="Anulación" danger>
+        <DetailSection icon={<BlockIcon sx={{ fontSize: 20 }} />} title="Anulación" danger>
           <div className="flex flex-col gap-1">
-            <span className={labelCls}>Estado</span>
+            <span className={detailLabelCls}>Estado</span>
             <StatusBadge tone="danger" label="Compra anulada" />
           </div>
-          <Field label="Fecha de anulación" value={compra.fecha_anulacion && formatDate(compra.fecha_anulacion)} />
-          <Field label="Motivo" value={compra.motivo_anulacion} />
+          <DetailField label="Fecha de anulación" value={compra.fecha_anulacion && formatDate(compra.fecha_anulacion)} />
+          <DetailField label="Motivo" value={compra.motivo_anulacion} />
           <p className="md:col-span-3 text-sm text-on-surface-muted">
             Queda como registro: no cuenta para la cuenta corriente del proveedor, y lo que le aplicaban sus pagos
             vigentes quedó a cuenta.
           </p>
-        </SectionCard>
+        </DetailSection>
       )}
 
       {/* 1. Datos generales */}
-      <SectionCard icon={<BusinessIcon sx={{ fontSize: 20 }} />} title="Datos de la Compra">
-        <Field label="N° Compra" value={number} />
-        <Field label="Fecha" value={formatDate(compra.fecha)} />
-        <Field label="Proveedor" value={compra.proveedor?.nombre} />
-      </SectionCard>
+      <DetailSection icon={<BusinessIcon sx={{ fontSize: 20 }} />} title="Datos de la Compra">
+        <DetailField label="N° Compra" value={number} />
+        <DetailField label="Fecha" value={formatDate(compra.fecha)} />
+        <DetailField label="Proveedor" value={compra.proveedor?.nombre} />
+      </DetailSection>
 
       {/* 2. Importes */}
-      <SectionCard icon={<ReceiptLongIcon sx={{ fontSize: 20 }} />} title="Importes">
+      <DetailSection icon={<ReceiptLongIcon sx={{ fontSize: 20 }} />} title="Importes">
         <div className="flex flex-col gap-1">
-          <span className={labelCls}>Importe total</span>
+          <span className={detailLabelCls}>Importe total</span>
           <span className="text-sm font-semibold text-on-surface">{formatCurrency(compra.importe)}</span>
         </div>
-        <Field label="Seña" value={formatCurrency(compra.senia)} />
+        <DetailField label="Seña" value={formatCurrency(compra.senia)} />
         <div className="flex flex-col gap-1">
-          <span className={labelCls}>Saldo pendiente</span>
+          <span className={detailLabelCls}>Saldo pendiente</span>
           <span className="text-sm font-semibold text-on-surface">{formatCurrency(compra.outstanding_balance)}</span>
         </div>
         <div className="flex flex-col gap-1">
-          <span className={labelCls}>Estado de pago</span>
+          <span className={detailLabelCls}>Estado de pago</span>
           <Badge color={statusCfg} label={statusCfg.label} />
         </div>
-      </SectionCard>
+      </DetailSection>
 
       {/* 3. Productos */}
       {compra.items?.length > 0 && (
-        <SectionCard icon={<ShoppingCartIcon sx={{ fontSize: 20 }} />} title="Productos" cols={1}>
+        <DetailSection icon={<ShoppingCartIcon sx={{ fontSize: 20 }} />} title="Productos" cols={1}>
           <div className="space-y-3">
             {compra.items.map((item) => (
               <div key={item.id} className="flex items-center justify-between py-2 border-b border-border-subtle last:border-0">
@@ -196,13 +176,13 @@ const CompraDetail = () => {
               </div>
             ))}
           </div>
-        </SectionCard>
+        </DetailSection>
       )}
 
       {/* 4. Pagos que cubren la compra (un pago puede cubrir varias compras: se muestra lo aplicado a esta).
           Los anulados se listan como registro, tachados: no cuentan para lo pagado. Si se cayó un cheque del
           pago (que sigue vigente), se avisa con la etiqueta del cheque. */}
-      <SectionCard icon={<PaymentsIcon sx={{ fontSize: 20 }} />} title="Pagos" cols={1}>
+      <DetailSection icon={<PaymentsIcon sx={{ fontSize: 20 }} />} title="Pagos" cols={1}>
         {compra.payments?.length > 0 ? (
           <div className="space-y-3">
             {compra.payments.map((payment) => (
@@ -236,7 +216,10 @@ const CompraDetail = () => {
         ) : (
           <span className="text-sm text-on-surface-muted">Todavía no tiene pagos.</span>
         )}
-      </SectionCard>
+      </DetailSection>
+
+      {/* 5. Cuenta corriente del proveedor: cuánto la movieron el alta, las ediciones y la anulación (DEV-158). */}
+      <AccountMovements movements={compra.account_movements} />
 
       {/* Acciones: en desktop abajo a la derecha (Volver va arriba, en PageHeader; Anular está en el listado);
           en mobile a lo ancho, con Anular y Editar arriba y Volver abajo de todo. Una compra anulada no se

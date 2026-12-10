@@ -46,6 +46,8 @@ No incluye: control de stock de vacíos por proveedor (cuántos quedan pendiente
 | Editar cambiando el proveedor | Revierte en el proveedor anterior y aplica en el nuevo |
 | Eliminar | Revierte el efecto del movimiento |
 
+Cada efecto queda registrado como movimiento de la cuenta corriente del proveedor (DEV-158): **Carga de vacíos**, **Devolución de vacíos**, **Edición de vale de vacíos** (la diferencia; con cambio de proveedor, una en cada uno) y **Eliminación de vale de vacíos**. Al eliminar el vale, sus movimientos quedan como registro sin el vale (ver `proveedores.md`).
+
 ## Pantallas involucradas
 - Listado: `/empty-movement`
 - Selección del tipo: `/empty-movement/create`

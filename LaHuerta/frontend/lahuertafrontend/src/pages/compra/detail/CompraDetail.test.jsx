@@ -133,8 +133,10 @@ describe('Compra anulada', () => {
 });
 
 describe('Anular la compra (en el celular)', () => {
-  const desktopMatchMedia = window.matchMedia;
+  // Se toma en el beforeEach: al definir el describe todavía no corrió el beforeAll que lo arma.
+  let desktopMatchMedia;
   beforeEach(() => {
+    desktopMatchMedia = window.matchMedia;
     window.matchMedia = (query) => ({ matches: query.includes('max-width'), media: query, addEventListener: jest.fn(), removeEventListener: jest.fn() });
   });
   afterEach(() => { window.matchMedia = desktopMatchMedia; jest.clearAllMocks(); });
@@ -192,5 +194,28 @@ describe('Anular la compra (en el celular)', () => {
     expect(await screen.findByText('La compra ya está anulada.')).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(screen.queryByText('Anulación')).toBeNull();
+  });
+});
+
+describe('cuenta corriente del proveedor', () => {
+  const MOVEMENTS = [
+    { id: 1, fecha: '2026-10-22', tipo: 'COMPRA', descripcion: 'Compra', importe: '1000.00', saldo_anterior: '5000.00', saldo_posterior: '6000.00', numero_cheque: null },
+    { id: 2, fecha: '2026-11-02', tipo: 'ANULACION_COMPRA', descripcion: 'Anulación de compra', importe: '-1000.00', saldo_anterior: '6000.00', saldo_posterior: '5000.00', numero_cheque: null },
+  ];
+
+  test('muestra los movimientos de la compra con el saldo antes y después', async () => {
+    renderDetail({ ...BUY, account_movements: MOVEMENTS });
+
+    expect(await screen.findByRole('heading', { name: 'Cuenta corriente del proveedor' })).toBeInTheDocument();
+    expect(screen.getByText('Anulación de compra')).toBeInTheDocument();
+    expect(screen.getByText('+$1.000,00')).toBeInTheDocument();
+    expect(screen.getByText('-$1.000,00')).toBeInTheDocument();
+  });
+
+  test('una compra sin movimientos registrados no muestra la sección', async () => {
+    renderDetail({ ...BUY, account_movements: [] });
+
+    await screen.findByText('Pago N° 00000005');
+    expect(screen.queryByRole('heading', { name: 'Cuenta corriente del proveedor' })).toBeNull();
   });
 });

@@ -33,7 +33,8 @@ const BuyTypeSelection = () => {
       onBack={() => navigate('/buy')}
     >
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      {/* buy-types: el paso del tutorial que pide elegir resalta las dos opciones */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4" data-tour="buy-types">
         {BUY_TYPES.map(({ tourId, ...buyType }) => (
           <div key={buyType.url} data-tour={tourId} className="flex">
             <AccessCard {...buyType} size="large" />
