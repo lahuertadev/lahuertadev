@@ -1,8 +1,7 @@
 import React from 'react';
-import Tooltip from '@mui/material/Tooltip';
-import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import CountUp from '../../../components/CountUp';
+import HelpIcon from '../../../components/HelpIcon';
 
 const DEFAULT_HELP_TEXT = 'A la izquierda, el saldo actual: lo que La Huerta le debe hoy al proveedor. A la derecha, el saldo con el que queda después de esta operación.';
 
@@ -41,9 +40,7 @@ export default function BalanceSummary({ totalLabel = 'Total', total, current, c
       <div className="flex-1 flex flex-col gap-1 px-4 py-3 md:px-5">
         <span className="flex items-center gap-1.5">
           <span className={labelCls}>Cuenta corriente del proveedor</span>
-          <Tooltip title={helpText} placement="top" arrow>
-            <InfoOutlinedIcon aria-label={helpText} sx={{ fontSize: 14, color: '#9ca3af', cursor: 'help', '&:hover': { color: '#4a7bc4' } }} />
-          </Tooltip>
+          <HelpIcon text={helpText} />
         </span>
         <span className="flex items-center gap-2 text-lg whitespace-nowrap">
           <span className="text-on-surface-muted" data-testid="balance-summary-current">

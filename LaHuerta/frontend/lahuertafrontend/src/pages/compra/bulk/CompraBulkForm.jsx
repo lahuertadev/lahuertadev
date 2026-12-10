@@ -19,6 +19,8 @@ import BulkBuyRow from './BulkBuyRow';
 import BuyPageHeader from '../shared/BuyPageHeader';
 import EmptiesNotice from '../shared/EmptiesNotice';
 import FormActions from '../../../components/FormActions';
+import HelpIcon from '../../../components/HelpIcon';
+import RequiredMark from '../../../components/RequiredMark';
 import useBuyOptions from '../shared/useBuyOptions';
 import useExistingBuySuppliers from '../shared/useExistingBuySuppliers';
 import {
@@ -27,6 +29,7 @@ import {
   buildBuyPayload,
   calculateBlockTotals,
   getExistingBuyWarning,
+  SIGN_HELP_TEXT,
 } from '../shared/buyBlockUtils';
 
 // Nombres legibles para los campos que puede devolver el backend en los errores de cada compra.
@@ -71,9 +74,8 @@ const CompraBulkForm = () => {
   const { showToast } = useToast();
   const nextKey = useRef(1);
 
-  // Cada compra se carga con el importe total; el detalle de productos es opcional. La seña se carga
-  // directo en la fila (vacía es sin seña), sin el interruptor de la carga simple.
-  const createEntry = () => ({ key: nextKey.current++, block: { ...createEmptyBlock(), hasSign: true }, savedBuy: null, serverErrors: [] });
+  // Cada compra se carga con el importe total; el detalle de productos es opcional.
+  const createEntry = () => ({ key: nextKey.current++, block: createEmptyBlock(), savedBuy: null, serverErrors: [] });
   // La tabla necesita ancho: en pantallas chicas cada compra es una tarjeta.
   const isWide = useMediaQuery('(min-width:1024px)');
 
@@ -266,8 +268,9 @@ const CompraBulkForm = () => {
       {/* Fecha única de la carga */}
       <div className="mb-6 max-w-xs" data-tour="bulk-date">
         <BasicDatePicker
-          label="Fecha *"
+          label={<>Fecha<RequiredMark /></>}
           name="fecha"
+          required
           value={buyDate}
           onChange={(date) => setBuyDate(date)}
           hasError={Boolean(errors.date)}
@@ -297,7 +300,7 @@ const CompraBulkForm = () => {
                 ['', 'w-9'],
                 ['Proveedor', ''],
                 ['Importe', 'w-36'],
-                ['Seña', 'w-32'],
+                [<span key="sign" className="inline-flex items-center gap-1.5">Seña <HelpIcon text={SIGN_HELP_TEXT} /></span>, 'w-32'],
                 ['Total', 'w-36 text-right'],
                 ['Cuenta corriente', 'w-64 text-right'],
                 ['', 'w-20'],

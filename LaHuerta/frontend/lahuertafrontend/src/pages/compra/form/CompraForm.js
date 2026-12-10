@@ -12,6 +12,7 @@ import BasicDatePicker from '../../../components/DatePicker';
 import AlertDialog from '../../../components/DialogAlert';
 import BuyBlock from '../shared/BuyBlock';
 import BuyPageHeader from '../shared/BuyPageHeader';
+import RequiredMark from '../../../components/RequiredMark';
 import FormActions from '../../../components/FormActions';
 import BackButton from '../../../components/BackButton';
 import useBuyOptions from '../shared/useBuyOptions';
@@ -67,7 +68,6 @@ const CompraForm = () => {
         const hasDetail = buy.items.length > 0;
         setBlock({
           supplier: { label: buy.proveedor.nombre, ...buy.proveedor },
-          hasSign: parseFloat(buy.senia) > 0,
           sign: parseFloat(buy.senia) > 0 ? buy.senia : '',
           hasDetail,
           amount: hasDetail ? '' : buy.importe,
@@ -187,7 +187,8 @@ const CompraForm = () => {
         dateField={
           <div data-tour="buy-date">
             <BasicDatePicker
-              label="Fecha *"
+              label={<>Fecha<RequiredMark /></>}
+              required
               name="fecha"
               value={fecha}
               onChange={(date) => setFecha(date)}

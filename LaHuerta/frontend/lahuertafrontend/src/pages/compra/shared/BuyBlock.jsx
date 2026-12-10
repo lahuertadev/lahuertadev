@@ -5,12 +5,13 @@ import CustomInput from '../../../components/Input';
 import FieldWarning from '../../../components/FieldWarning';
 import RequiredMark from '../../../components/RequiredMark';
 import Switch from '../../../components/Switch';
+import HelpIcon from '../../../components/HelpIcon';
 import SupplierAutocomplete from '../../../components/SupplierAutocomplete';
 import EmptiesNotice from './EmptiesNotice';
 import BalanceSummary from '../../proveedor/shared/BalanceSummary';
 import ReadonlyField from '../../../components/ReadonlyField';
 import BuyItems from './BuyItems';
-import { BUY_BALANCE_HELP_TEXT, calculateBlockTotals, getExistingBuyWarning } from './buyBlockUtils';
+import { BUY_BALANCE_HELP_TEXT, SIGN_HELP_TEXT, calculateBlockTotals, getExistingBuyWarning } from './buyBlockUtils';
 import { getMainPhone } from '../../../utils/phone';
 
 // Label chico en mayúsculas, mismo patrón que ya usan CustomInput/BasicSelect en el resto del sitio.
@@ -18,12 +19,12 @@ const labelCls = 'block text-[0.6875rem] font-bold text-on-surface-muted upperca
 
 /**
  * BuyBlock — una compra a un proveedor: proveedor, importe, seña y, si se quiere, el detalle de productos.
- * La compra se carga con el importe total; el detalle de productos es opcional (interruptor al final)
+ * La compra se carga con el importe total; el detalle de productos es opcional (interruptor al lado de la seña)
  * y con él el importe se calcula. Los vacíos no se cargan acá: se registran aparte (Proveedores → Vacíos).
  * Componente controlado de la carga simple (alta y edición). La carga masiva usa BulkBuyRow.
  *
  * Props:
- *   block               — { supplier, hasSign, sign, hasDetail, amount, items } (ver createEmptyBlock)
+ *   block               — { supplier, sign, hasDetail, amount, items } (ver createEmptyBlock)
  *   onChange            — (updater: prevBlock => nextBlock) => void
  *   options             — { suppliers, products, saleTypes } (ver useBuyOptions)
  *   errors              — errores de validación del bloque (ver validateBlock)
@@ -125,47 +126,45 @@ const BuyBlock = ({
         </div>
       )}
 
-      {/* Fila 3: importe y seña, con el interruptor Sí/No de todo el sitio (como en Clientes). */}
+      {/* Fila 3: importe, seña (vacía es sin seña) y el interruptor del detalle de productos, que es opcional. */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
         <div data-tour="buy-amount" data-tour-complete={subtotal > 0}>
-            {block.hasDetail ? (
-              <ReadonlyField label="Importe" value={formatCurrency(subtotal)} helpText="Se calcula con el detalle de productos." />
-            ) : (
-              <div className="flex flex-col gap-1">
-                <label className={labelCls}>Importe<RequiredMark /></label>
-                <AmountInput
-                  name="importe"
-                  value={block.amount}
-                  onChange={(raw) => updateBlock({ amount: raw })}
-                  hasError={Boolean(errors.amount)}
-                />
-                {errors.amount && <p className="mt-1 text-xs text-red-500">{errors.amount}</p>}
-              </div>
-            )}
+          {block.hasDetail ? (
+            <ReadonlyField label="Importe" value={formatCurrency(subtotal)} helpText="Se calcula con el detalle de productos." />
+          ) : (
+            <div className="flex flex-col gap-1">
+              <label className={labelCls}>Importe<RequiredMark /></label>
+              <AmountInput
+                name="importe"
+                value={block.amount}
+                onChange={(raw) => updateBlock({ amount: raw })}
+                hasError={Boolean(errors.amount)}
+              />
+              {errors.amount && <p className="mt-1 text-xs text-red-500">{errors.amount}</p>}
+            </div>
+          )}
         </div>
 
         <div className="flex flex-col gap-1" data-tour="buy-sign">
-          <label className={labelCls}>¿Se dejó seña?</label>
-          <div className="flex items-center justify-between h-11 bg-surface-low/50 px-4 rounded-lg">
-            <span className="text-sm font-medium text-on-surface-muted">{block.hasSign ? 'Sí' : 'No'}</span>
-            <Switch
-              checked={block.hasSign}
-              ariaLabel="¿Se dejó seña?"
-              onChange={(checked) => updateBlock({ hasSign: checked, ...(!checked && { sign: '' }) })}
-            />
-          </div>
+          <span className="flex items-center gap-1.5 mb-1.5">
+            <label htmlFor="senia" className={labelCls.replace(' mb-1.5', '')}>Seña</label>
+            <HelpIcon text={SIGN_HELP_TEXT} />
+          </span>
+          <AmountInput id="senia" name="senia" value={block.sign} onChange={(raw) => updateBlock({ sign: raw })} />
         </div>
 
-        {block.hasSign && (
-          <div className="flex flex-col gap-1">
-            <label className={labelCls}>Importe señado</label>
-            <AmountInput
-              name="senia"
-              value={block.sign}
-              onChange={(raw) => updateBlock({ sign: raw })}
+        <div className="flex flex-col gap-1" data-tour="buy-detail">
+          <label className={labelCls}>¿Cargar detalle de productos?</label>
+          <div className="flex items-center justify-between h-11 bg-surface-low/50 px-4 rounded-lg">
+            <span className="text-sm font-medium text-on-surface-muted">{block.hasDetail ? 'Sí' : 'No'}</span>
+            <Switch
+              checked={block.hasDetail}
+              ariaLabel="¿Cargar detalle de productos?"
+              onChange={(checked) => updateBlock({ hasDetail: checked })}
             />
           </div>
-        )}
+          <p className="text-xs text-on-surface-muted">Opcional. Si lo activás, el importe se calcula con los productos.</p>
+        </div>
       </div>
 
       </div>{/* fin sección Datos de la compra */}
@@ -198,21 +197,6 @@ const BuyBlock = ({
 
       <EmptiesNotice className="mb-6" />
 
-      {/* El detalle de productos es opcional; con él, el importe se calcula. */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-          <div className="flex flex-col gap-1" data-tour="buy-detail">
-            <label className={labelCls}>¿Cargar detalle de productos?</label>
-            <div className="flex items-center justify-between h-11 bg-surface-low/50 px-4 rounded-lg">
-              <span className="text-sm font-medium text-on-surface-muted">{block.hasDetail ? 'Sí' : 'No'}</span>
-              <Switch
-                checked={block.hasDetail}
-                ariaLabel="¿Cargar detalle de productos?"
-                onChange={(checked) => updateBlock({ hasDetail: checked })}
-              />
-            </div>
-            <p className="text-xs text-on-surface-muted">Opcional. Si lo activás, el importe se calcula con los productos.</p>
-          </div>
-      </div>
     </>
   );
 };

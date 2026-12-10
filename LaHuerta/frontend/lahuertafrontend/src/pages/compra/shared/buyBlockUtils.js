@@ -14,7 +14,6 @@ export const EMPTY_ITEM = {
 // si no, con el importe total (amount).
 export const createEmptyBlock = ({ hasDetail = false } = {}) => ({
   supplier: null,
-  hasSign: false,
   sign: '',
   hasDetail,
   amount: '',
@@ -24,6 +23,9 @@ export const createEmptyBlock = ({ hasDetail = false } = {}) => ({
 // Ayuda del resumen de la compra ("?" de la cuenta corriente del proveedor).
 export const BUY_BALANCE_HELP_TEXT =
   'A la izquierda, el saldo actual: lo que La Huerta le debe hoy al proveedor. A la derecha, el saldo con el que queda después de esta compra.';
+
+// Ayuda del campo Seña (un renglón).
+export const SIGN_HELP_TEXT = 'Lo que ya le pagaste: se descuenta del total.';
 
 // ── Cálculos ─────────────────────────────────────────────────────────
 export const calculateItemSubtotal = (item) => {
@@ -37,7 +39,8 @@ export const calculateBlockTotals = (block) => {
   const subtotal = block.hasDetail
     ? block.items.reduce((sum, item) => sum + calculateItemSubtotal(item), 0)
     : (parseFloat(block.amount) || 0);
-  const signValue = block.hasSign ? (parseFloat(block.sign) || 0) : 0;
+  // Seña vacía es sin seña.
+  const signValue = parseFloat(block.sign) || 0;
   return { subtotal, signValue, total: subtotal - signValue };
 };
 

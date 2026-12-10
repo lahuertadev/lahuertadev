@@ -12,10 +12,11 @@ import CountUp from '../../../components/CountUp';
 import FieldWarning from '../../../components/FieldWarning';
 import RequiredMark from '../../../components/RequiredMark';
 import Switch from '../../../components/Switch';
+import HelpIcon from '../../../components/HelpIcon';
 import SupplierAutocomplete from '../../../components/SupplierAutocomplete';
 import BuyItems from '../shared/BuyItems';
 import BalanceSummary, { balanceAfter } from '../../proveedor/shared/BalanceSummary';
-import { BUY_BALANCE_HELP_TEXT, calculateBlockTotals, getExistingBuyWarning } from '../shared/buyBlockUtils';
+import { BUY_BALANCE_HELP_TEXT, SIGN_HELP_TEXT, calculateBlockTotals, getExistingBuyWarning } from '../shared/buyBlockUtils';
 
 const labelCls = 'block text-[0.6875rem] font-bold text-on-surface-muted uppercase tracking-wider mb-1.5';
 const DETAIL_TITLE = 'Detalle de productos · el importe se calcula con estas líneas';
@@ -260,7 +261,10 @@ const BulkBuyRow = ({
           <AmountField row={row} errors={errors} name={fieldName('importe')} />
         </div>
         <div>
-          <label className={labelCls}>Seña</label>
+          <span className="flex items-center gap-1.5 mb-1.5">
+            <span className={labelCls.replace(' mb-1.5', '')}>Seña</span>
+            <HelpIcon text={SIGN_HELP_TEXT} />
+          </span>
           <SignField row={row} name={fieldName('senia')} />
         </div>
       </div>
