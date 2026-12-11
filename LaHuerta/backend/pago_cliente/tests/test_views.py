@@ -162,7 +162,6 @@ def test_list_filter_by_client_id(factory, db_setup):
         cuit='27987654321',
         razon_social='Otro SRL',
         cuenta_corriente=Decimal('0.00'),
-        localidad=db_setup['cliente'].localidad,
         condicion_IVA=db_setup['cliente'].condicion_IVA,
     )
     vs, repo = _make_viewset()
