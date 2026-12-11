@@ -5,9 +5,7 @@ from core.tests import factories
 
 
 ALL_FACTORIES = [
-    factories.make_province,
-    factories.make_municipality,
-    factories.make_locality,
+    factories.make_address,
     factories.make_vat_condition,
     factories.make_market,
     factories.make_bank,
