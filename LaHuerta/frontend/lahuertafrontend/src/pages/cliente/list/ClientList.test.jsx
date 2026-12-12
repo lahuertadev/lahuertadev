@@ -8,8 +8,8 @@ import { ToastProvider } from '../../../context/ToastContext';
 jest.mock('axios', () => ({ get: jest.fn(), delete: jest.fn() }));
 
 const CLIENT = {
-  id: 3, cuit: '27331162908', razon_social: 'Kona', cuenta_corriente: '1065000.00', domicilio: 'Calle 1',
-  localidad: { nombre: 'Ciudadela', municipio: { nombre: 'Tres de Febrero' } }, condicion_IVA: { descripcion: 'Monotributo' },
+  id: 3, cuit: '27331162908', razon_social: 'Kona', cuenta_corriente: '1065000.00', direccion: { calle: 'Calle', numero: '1', localidad: 'Ciudadela', partido: 'Tres de Febrero' },
+  condicion_IVA: { descripcion: 'Monotributo' },
   contactos: [], fecha_inicio_ventas: '2026-01-01', nombre_fantasia: '', estado: true,
 };
 
