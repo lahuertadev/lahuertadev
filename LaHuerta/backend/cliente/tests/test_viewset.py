@@ -311,14 +311,14 @@ def test_create_normaliza_la_direccion_escrita_a_mano(factory, db_setup):
     assert response.status_code == 201
     address = response.data['direccion']
     assert address['calle'] == 'Av. Corrientes'
-    assert address['piso_depto'] == 'PB Dto. 4'
+    assert address['piso_depto'] == 'PB Dpto. 4'
     assert address['localidad'] == 'Balvanera'
-    assert address['provincia'] == 'Ciudad Autónoma De Buenos Aires'
+    assert address['provincia'] == 'Ciudad Autónoma de Buenos Aires'
     assert address['partido'] is None
     assert address['codigo_postal'] is None
     assert address['place_id'] is None
     assert address['latitud'] is None
-    assert address['direccion_formateada'] == 'Av. Corrientes 1234, Balvanera, Ciudad Autónoma De Buenos Aires'
+    assert address['direccion_formateada'] == 'Av. Corrientes 1234, Balvanera, Ciudad Autónoma de Buenos Aires'
     # La razón social no es una dirección: "Dr" queda como está.
     assert response.data['razon_social'] == 'Dr Gomez S.R.L.'
 

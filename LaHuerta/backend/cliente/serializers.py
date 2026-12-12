@@ -24,8 +24,9 @@ class AddressSerializer(CapitalizedFieldsMixin, serializers.ModelSerializer):
     Dirección del cliente. Lo escrito a mano se normaliza (mayúsculas y abreviaturas);
     lo que viene de Google (con place_id) ya llega bien, salvo el piso/depto, que es manual.
     '''
-    manual_capitalized_fields = ('localidad', 'partido', 'provincia')
-    manual_address_fields = ('calle', 'piso_depto')
+    # Lo escrito a mano se normaliza como un domicilio, también la localidad, el partido y la
+    # provincia: abreviaturas ("gral" -> "Gral.") y conectores en minúscula ("Tres de Febrero").
+    manual_address_fields = ('calle', 'piso_depto', 'localidad', 'partido', 'provincia')
     google_address_fields = ('piso_depto',)
 
     calle = serializers.CharField(max_length=STREET_MAX_LENGTH, error_messages={
@@ -84,7 +85,6 @@ class AddressSerializer(CapitalizedFieldsMixin, serializers.ModelSerializer):
 
     def to_internal_value(self, data):
         from_google = isinstance(data, dict) and bool(data.get('place_id'))
-        self.capitalized_fields = () if from_google else self.manual_capitalized_fields
         self.address_fields = self.google_address_fields if from_google else self.manual_address_fields
         return super().to_internal_value(data)
 
