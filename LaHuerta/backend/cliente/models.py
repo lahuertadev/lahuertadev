@@ -5,6 +5,7 @@ from .constants import (
     STREET_MAX_LENGTH,
     STREET_NUMBER_MAX_LENGTH,
     FLOOR_MAX_LENGTH,
+    REFERENCE_MAX_LENGTH,
     PLACE_NAME_MAX_LENGTH,
     POSTAL_CODE_MAX_LENGTH,
     FORMATTED_ADDRESS_MAX_LENGTH,
@@ -22,6 +23,8 @@ class Direccion(models.Model):
     calle = models.CharField(max_length=STREET_MAX_LENGTH, blank=True)
     numero = models.CharField(max_length=STREET_NUMBER_MAX_LENGTH, null=True, blank=True)
     piso_depto = models.CharField(max_length=FLOOR_MAX_LENGTH, null=True, blank=True)
+    # Para quien entrega ("portón verde"): no sale en la factura ni en el remito.
+    referencia = models.CharField(max_length=REFERENCE_MAX_LENGTH, null=True, blank=True)
     localidad = models.CharField(max_length=PLACE_NAME_MAX_LENGTH)
     partido = models.CharField(max_length=PLACE_NAME_MAX_LENGTH, null=True, blank=True)
     provincia = models.CharField(max_length=PLACE_NAME_MAX_LENGTH)

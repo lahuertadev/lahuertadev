@@ -16,7 +16,7 @@ No incluye:
 ## Flujo de uso
 1. En Clientes, tocar **Nuevo cliente**.
 2. Cargar CUIT, razón social y, si tiene, nombre de fantasía.
-3. En la sección **Dirección**, grupo **Facturación**, escribir la calle y el número en el buscador y elegir la dirección entre las sugerencias de Google. La localidad, el partido, la provincia y el código postal se completan solos, y el mapa de al lado marca el punto con un pin: se puede mover el mapa y arrastrar el pin para ajustarlo. Antes de elegir, el mapa ya se ve, centrado en Ciudadela y sin pin. Si hace falta, escribir el piso o depto ("3° B", "Local 2"): sale en la factura y el remito, por eso no es para referencias de entrega ("portón verde").
+3. En la sección **Dirección**, grupo **Facturación**, escribir la calle y el número en el buscador y elegir la dirección entre las sugerencias de Google. La localidad, el partido, la provincia y el código postal se completan solos, y el mapa de al lado marca el punto con un pin: se puede mover el mapa y arrastrar el pin para ajustarlo. Antes de elegir, el mapa ya se ve, centrado en Ciudadela y sin pin. Si hace falta, escribir el piso o depto ("3° B", "Local 2"; hasta 20 caracteres), que sale en la factura y el remito. Lo que sirve para encontrar el lugar ("portón verde, tocar timbre 2") va en **Referencia para la entrega**, que se ve en el detalle del cliente pero no sale en la factura ni en el remito.
    - Si la dirección no aparece, **¿No la encontrás? Cargala a mano** habilita escribir la calle, la localidad, el partido, la provincia y el código postal. Se guarda sin ubicación en el mapa.
 4. Debajo, dejar el interruptor **¿Se entrega en otra dirección?** en No si se le entrega en la dirección de facturación. Si se le entrega en otro lugar, pasarlo a Sí: aparece el grupo **Entrega**, con su propio buscador y mapa.
 5. Elegir la condición de IVA y si se le factura con lista de precios (y cuál).
@@ -28,7 +28,7 @@ No incluye:
 ## Validaciones importantes
 - CUIT de 11 números, único.
 - Razón social única; se compara ya normalizada (mayúsculas, "S.A.", "S.R.L.").
-- La dirección de facturación es obligatoria: calle, localidad y provincia. El partido, el código postal, el piso/depto y la ubicación son opcionales.
+- La dirección de facturación es obligatoria: calle, localidad y provincia. El partido, el código postal, el piso/depto, la referencia y la ubicación son opcionales. El piso/depto admite hasta 20 caracteres y la referencia, hasta 150.
 - Las coordenadas llegan las dos juntas (latitud y longitud) o ninguna.
 - Las direcciones cargadas a mano (de facturación y de entrega) se guardan con mayúscula inicial en cada palabra y con las abreviaturas escritas de una sola forma, sin importar cómo se tipeen: "av", "AV" o "av." quedan "Av.". Las abreviaturas llevan punto (Av., Avda., Bv., Bvar., Pje., Diag., Gral., Cnel., Tte., Pte., Dr., Ing., Gdor., Sta., Sto., Nro., Esq., Dto., Dpto., Mz., Mza.); los símbolos y las siglas no (Km, PB, UF, PH, S/N, CABA). La lista está en `core/text.py` (`ADDRESS_ABBREVIATIONS`) y también se aplica a la dirección del perfil de usuario. Las que vienen de Google se guardan como llegan, salvo el piso/depto, que siempre se escribe a mano.
 - Dirección de entrega: con el interruptor en Sí, se valida igual que la de facturación.
@@ -46,7 +46,7 @@ No incluye:
 ## Endpoints involucrados
 - `GET/POST /api/client/`, `GET/PUT/PATCH/DELETE /api/client/:id/`. El listado acepta `cuit`, `searchQuery`, `address` y `state` (`ACTIVO` / `INACTIVO`).
 - `contactos`: lista de `{id, numero, descripcion, email}` (ver `contactos.md`).
-- `direccion` y `direccion_entrega`: objetos `{calle, numero, piso_depto, localidad, partido, provincia, codigo_postal, direccion_formateada, place_id, latitud, longitud}` (tabla `direccion`). Cada dirección es de un solo cliente: se crea, se modifica y se borra con él. `direccion_entrega` en `null` significa que se entrega en la dirección de facturación.
+- `direccion` y `direccion_entrega`: objetos `{calle, numero, piso_depto, referencia, localidad, partido, provincia, codigo_postal, direccion_formateada, place_id, latitud, longitud}` (tabla `direccion`). Cada dirección es de un solo cliente: se crea, se modifica y se borra con él. `direccion_entrega` en `null` significa que se entrega en la dirección de facturación.
 - Si no llega `direccion_formateada`, el backend la arma con la calle, el número, la localidad, el partido y la provincia.
 
 ## Consideraciones

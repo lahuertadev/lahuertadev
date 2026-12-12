@@ -342,6 +342,34 @@ def test_create_guarda_la_direccion_de_google_como_llega(factory, db_setup):
 
 
 @pytest.mark.django_db
+def test_create_guarda_la_referencia_como_llega(factory, db_setup):
+    vs, _ = _make_viewset()
+    payload = _base_payload(db_setup, direccion=_google_address(referencia='  portón verde, tocar timbre 2 '))
+    response = vs.create(Request(factory.post('/client/', payload, format='json'), parsers=[JSONParser()]))
+    assert response.status_code == 201
+    assert response.data['direccion']['referencia'] == 'portón verde, tocar timbre 2'
+
+
+@pytest.mark.django_db
+def test_create_referencia_vacia_queda_en_null(factory, db_setup):
+    vs, _ = _make_viewset()
+    payload = _base_payload(db_setup, direccion=_manual_address(referencia='   '))
+    response = vs.create(Request(factory.post('/client/', payload, format='json'), parsers=[JSONParser()]))
+    assert response.status_code == 201
+    address = Cliente.objects.get(id=response.data['id']).direccion
+    assert address.referencia is None
+
+
+@pytest.mark.django_db
+def test_create_piso_depto_largo_devuelve_400(factory, db_setup):
+    vs, _ = _make_viewset()
+    payload = _base_payload(db_setup, direccion=_google_address(piso_depto='esquina con el portón verde'))
+    response = vs.create(Request(factory.post('/client/', payload, format='json'), parsers=[JSONParser()]))
+    assert response.status_code == 400
+    assert 'hasta 20 caracteres' in str(response.data['direccion']['piso_depto'][0])
+
+
+@pytest.mark.django_db
 def test_create_sin_direccion(factory, db_setup):
     vs, _ = _make_viewset()
     payload = _base_payload(db_setup)

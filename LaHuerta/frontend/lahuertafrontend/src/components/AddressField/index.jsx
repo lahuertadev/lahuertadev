@@ -4,6 +4,7 @@ import { APILoadingStatus, useApiLoadingStatus, useMapsLibrary } from '@vis.gl/r
 import SearchIcon from '@mui/icons-material/Search';
 import PlaceIcon from '@mui/icons-material/PlaceOutlined';
 import RequiredMark from '../RequiredMark';
+import { FLOOR_MAX_LENGTH, REFERENCE_MAX_LENGTH } from '../../constants/address';
 import AddressMap from './AddressMap';
 import {
   ADDRESS_SEARCH_DEBOUNCE_MS,
@@ -133,7 +134,8 @@ export default function AddressField({ value, onChange, onBlur, error, touched, 
       await place.fetchFields({ fields: PLACE_FIELDS });
       // La sesión termina al elegir: la próxima búsqueda empieza otra.
       sessionToken.current = null;
-      const picked = placeToAddress(place, address.piso_depto);
+      // El piso o depto y la referencia los escribe el usuario: Google no los trae.
+      const picked = { ...placeToAddress(place, address.piso_depto), referencia: address.referencia };
       setQuery(picked.direccion_formateada);
       onChange(picked);
     } catch (err) {
@@ -146,7 +148,7 @@ export default function AddressField({ value, onChange, onBlur, error, touched, 
     const text = event.target.value;
     setQuery(text);
     // Si cambia el texto, la dirección elegida ya no vale: hay que elegir otra sugerencia.
-    if (address.calle) onChange({ ...EMPTY_ADDRESS, piso_depto: address.piso_depto });
+    if (address.calle) onChange({ ...EMPTY_ADDRESS, piso_depto: address.piso_depto, referencia: address.referencia });
     fetchSuggestions(text);
   };
 
@@ -310,17 +312,32 @@ export default function AddressField({ value, onChange, onBlur, error, touched, 
         {renderMap()}
       </div>
 
-      {/* Piso o depto: Google no lo trae. Sale en la factura y el remito, no es para referencias de entrega */}
-      <div className="[grid-area:floor] flex flex-col gap-1">
-        <label htmlFor={`${id}-floor`} className={labelCls}>Piso o depto</label>
-        <input
-          id={`${id}-floor`}
-          value={address.piso_depto}
-          onChange={(e) => onChange({ ...address, piso_depto: e.target.value })}
-          maxLength={60}
-          placeholder="Ej. 3° B, Local 2"
-          className={inputCls(false)}
-        />
+      {/* Piso o depto y referencia: Google no los trae. El piso o depto sale en la factura y el remito; la referencia, no */}
+      <div className="[grid-area:floor] grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-4">
+        <div className="flex flex-col gap-1">
+          <label htmlFor={`${id}-floor`} className={labelCls}>Piso o depto</label>
+          <input
+            id={`${id}-floor`}
+            value={address.piso_depto}
+            onChange={(e) => onChange({ ...address, piso_depto: e.target.value })}
+            maxLength={FLOOR_MAX_LENGTH}
+            placeholder="Ej. 3° B, Local 2"
+            className={inputCls(false)}
+          />
+        </div>
+        <div className="flex flex-col gap-1">
+          <label htmlFor={`${id}-reference`} className={labelCls}>Referencia para la entrega</label>
+          <input
+            id={`${id}-reference`}
+            value={address.referencia}
+            onChange={(e) => onChange({ ...address, referencia: e.target.value })}
+            maxLength={REFERENCE_MAX_LENGTH}
+            placeholder="Ej. Portón verde, tocar timbre 2"
+            aria-describedby={`${id}-reference-hint`}
+            className={inputCls(false)}
+          />
+          <span id={`${id}-reference-hint`} className="text-xs text-on-surface-muted">No sale en la factura ni en el remito.</span>
+        </div>
       </div>
 
       {/* Localidad, partido, provincia y código postal */}

@@ -37,6 +37,7 @@ describe('placeToAddress', () => {
       calle: 'Avenida Rivadavia',
       numero: '14500',
       piso_depto: 'Local 2',
+      referencia: '',
       localidad: 'Ramos Mejía',
       partido: 'La Matanza',
       provincia: 'Buenos Aires',
@@ -93,6 +94,7 @@ describe('formulario ↔ backend', () => {
       calle: 'Mitre 100',
       numero: null,
       piso_depto: null,
+      referencia: null,
       localidad: 'Morón',
       partido: null,
       provincia: 'Buenos Aires',
@@ -139,6 +141,7 @@ describe('textos y links', () => {
 describe('formatProvince', () => {
   test('muestra CABA en lugar de Ciudad Autónoma de Buenos Aires y deja igual las demás', () => {
     expect(formatProvince('Ciudad Autónoma de Buenos Aires')).toBe('CABA');
+    expect(formatProvince('Ciudad Autónoma De Buenos Aires')).toBe('CABA');
     expect(formatProvince('Buenos Aires')).toBe('Buenos Aires');
     expect(formatProvince(null)).toBe('');
   });

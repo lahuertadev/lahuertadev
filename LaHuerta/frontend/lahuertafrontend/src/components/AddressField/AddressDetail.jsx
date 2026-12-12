@@ -19,6 +19,7 @@ export default function AddressDetail({ address }) {
           <DetailField label="Dirección" value={address.direccion_formateada} />
         </div>
         <DetailField label="Piso o depto" value={address.piso_depto} />
+        <DetailField label="Referencia para la entrega" value={address.referencia} />
         <DetailField label="Localidad" value={address.localidad} />
         <DetailField label="Partido" value={address.partido} />
         <DetailField label="Provincia" value={formatProvince(address.provincia)} />

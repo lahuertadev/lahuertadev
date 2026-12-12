@@ -4,6 +4,7 @@ export const EMPTY_ADDRESS = {
   calle: '',
   numero: '',
   piso_depto: '',
+  referencia: '',
   localidad: '',
   partido: '',
   provincia: '',
@@ -22,7 +23,9 @@ const CABA = 'Ciudad Autónoma de Buenos Aires';
 const CABA_SHORT = 'CABA';
 
 //* Provincia para mostrar: la base guarda "Ciudad Autónoma de Buenos Aires" y en pantalla va "CABA".
-export const formatProvince = (province) => (province === CABA ? CABA_SHORT : province || '');
+//* Sin distinguir mayúsculas: a mano se guarda "Ciudad Autónoma De Buenos Aires".
+export const formatProvince = (province) =>
+  (province?.toLowerCase() === CABA.toLowerCase() ? CABA_SHORT : province || '');
 
 //* Dirección del backend → valores del formulario (los nulos pasan a '' para los inputs).
 export const toAddressForm = (address) => {

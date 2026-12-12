@@ -168,6 +168,7 @@ def mock_address(**overrides):
         'calle': f'Calle {n}',
         'numero': str(n),
         'piso_depto': None,
+        'referencia': None,
         'localidad': 'Ramos Mejía',
         'partido': 'La Matanza',
         'provincia': 'Buenos Aires',

@@ -82,18 +82,19 @@ test('desde la 3.ª letra muestra las sugerencias de Google, solo de Argentina',
   expect(mockFetchSuggestions).toHaveBeenCalledWith(expect.objectContaining({ input: 'riva', includedRegionCodes: ['ar'] }));
 });
 
-test('al elegir una sugerencia completa la dirección, muestra el mapa y conserva el piso', async () => {
+test('al elegir una sugerencia completa la dirección, muestra el mapa y conserva el piso y la referencia', async () => {
   const onChange = jest.fn();
   render(<Harness onChange={onChange} />);
 
   fireEvent.change(screen.getByLabelText('Piso o depto'), { target: { value: 'Local 2' } });
+  fireEvent.change(screen.getByLabelText('Referencia para la entrega'), { target: { value: 'Portón verde' } });
   fireEvent.change(search(), { target: { value: 'riva' } });
   fireEvent.mouseDown(await screen.findByRole('option', { name: /Av. Rivadavia 14500/ }));
 
   await waitFor(() => expect(screen.getByTestId('map')).toHaveTextContent('-34.6413,-58.564'));
   expect(mockFetchFields).toHaveBeenCalledWith({ fields: ['id', 'addressComponents', 'formattedAddress', 'location'] });
   expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({
-    calle: 'Avenida Rivadavia', numero: '14500', piso_depto: 'Local 2', localidad: 'Ramos Mejía', provincia: 'Buenos Aires', place_id: 'place-1',
+    calle: 'Avenida Rivadavia', numero: '14500', piso_depto: 'Local 2', referencia: 'Portón verde', localidad: 'Ramos Mejía', provincia: 'Buenos Aires', place_id: 'place-1',
   }));
   expect(search()).toHaveValue('Av. Rivadavia 14500, Ramos Mejía, Provincia de Buenos Aires');
   expect(screen.getByLabelText('Localidad')).toHaveValue('Ramos Mejía');
@@ -114,11 +115,11 @@ test('con el teclado se elige con Enter', async () => {
 
 test('si se cambia el texto después de elegir, la dirección se borra hasta elegir otra', async () => {
   const onChange = jest.fn();
-  render(<Harness initial={{ ...EMPTY_ADDRESS, calle: 'Mitre', localidad: 'Morón', provincia: 'Buenos Aires', piso_depto: 'PB', direccion_formateada: 'Mitre, Morón' }} onChange={onChange} />);
+  render(<Harness initial={{ ...EMPTY_ADDRESS, calle: 'Mitre', localidad: 'Morón', provincia: 'Buenos Aires', piso_depto: 'PB', referencia: 'Portón verde', direccion_formateada: 'Mitre, Morón' }} onChange={onChange} />);
 
   fireEvent.change(search(), { target: { value: 'Mitre, Moró' } });
 
-  expect(onChange).toHaveBeenCalledWith({ ...EMPTY_ADDRESS, piso_depto: 'PB' });
+  expect(onChange).toHaveBeenCalledWith({ ...EMPTY_ADDRESS, piso_depto: 'PB', referencia: 'Portón verde' });
 });
 
 test('sin dirección, el mapa ya se ve (sin pin) y avisa que el pin aparece al elegir', () => {
@@ -171,4 +172,11 @@ test('si la API key es rechazada, también pasa a carga manual', () => {
 
   expect(screen.getByText(/Google no responde/)).toBeInTheDocument();
   expect(screen.queryByRole('combobox')).toBeNull();
+});
+
+test('el piso o depto tiene un largo corto y la referencia avisa que no sale en la factura', () => {
+  render(<Harness />);
+
+  expect(screen.getByLabelText('Piso o depto')).toHaveAttribute('maxLength', '20');
+  expect(screen.getByLabelText('Referencia para la entrega')).toHaveAccessibleDescription('No sale en la factura ni en el remito.');
 });

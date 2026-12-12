@@ -9,6 +9,8 @@ from contacto.serializers import ContactSerializer, validate_contacts
 from .constants import (
     ClientState,
     STREET_MAX_LENGTH,
+    FLOOR_MAX_LENGTH,
+    REFERENCE_MAX_LENGTH,
     PLACE_NAME_MAX_LENGTH,
     FORMATTED_ADDRESS_MAX_LENGTH,
     COORDINATE_MAX_DIGITS,
@@ -59,6 +61,7 @@ class AddressSerializer(CapitalizedFieldsMixin, serializers.ModelSerializer):
             'calle',
             'numero',
             'piso_depto',
+            'referencia',
             'localidad',
             'partido',
             'provincia',
@@ -71,6 +74,12 @@ class AddressSerializer(CapitalizedFieldsMixin, serializers.ModelSerializer):
         read_only_fields = ['id']
         extra_kwargs = {
             field: {'required': False, 'allow_null': True, 'allow_blank': True} for field in OPTIONAL_ADDRESS_FIELDS
+        }
+        extra_kwargs['piso_depto']['error_messages'] = {
+            'max_length': f'El piso o depto puede tener hasta {FLOOR_MAX_LENGTH} caracteres. Las referencias van en Referencia para la entrega.',
+        }
+        extra_kwargs['referencia']['error_messages'] = {
+            'max_length': f'La referencia puede tener hasta {REFERENCE_MAX_LENGTH} caracteres.',
         }
 
     def to_internal_value(self, data):

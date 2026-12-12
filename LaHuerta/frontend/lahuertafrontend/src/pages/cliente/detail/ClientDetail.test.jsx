@@ -21,6 +21,7 @@ const address = (overrides = {}) => ({
   calle: 'Mitre',
   numero: '100',
   piso_depto: null,
+  referencia: null,
   localidad: 'Ramos Mejía',
   partido: 'La Matanza',
   provincia: 'Buenos Aires',
@@ -66,16 +67,17 @@ test('sin dirección de entrega muestra "Igual a la de facturación"', async () 
   expect(screen.getByText('Igual a la de facturación')).toBeInTheDocument();
 });
 
-test('con dirección de entrega muestra su dirección, piso y localidad', async () => {
+test('con dirección de entrega muestra su dirección, piso, referencia y localidad', async () => {
   renderDetail(client({
     direccion_entrega: address({
-      id: 2, calle: 'Thames', numero: '500', piso_depto: 'Local 2', localidad: 'Palermo', partido: 'Comuna 14',
+      id: 2, calle: 'Thames', numero: '500', piso_depto: 'Local 2', referencia: 'Portón verde', localidad: 'Palermo', partido: 'Comuna 14',
       provincia: 'Ciudad Autónoma de Buenos Aires', direccion_formateada: 'Thames 500, Palermo, Ciudad Autónoma de Buenos Aires',
     }),
   }));
 
   expect(await screen.findByText('Thames 500, Palermo, Ciudad Autónoma de Buenos Aires')).toBeInTheDocument();
   expect(screen.getByText('Local 2')).toBeInTheDocument();
+  expect(screen.getByText('Portón verde')).toBeInTheDocument();
   expect(screen.getByText('Comuna 14')).toBeInTheDocument();
   expect(screen.queryByText('Igual a la de facturación')).toBeNull();
 });
