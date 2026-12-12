@@ -16,7 +16,7 @@ No incluye: datos de prueba ni modo "demo". Todo lo que se carga durante un tuto
 
 | Tutorial | Clave | Pantallas | Qué enseña |
 |---|---|---|---|
-| Clientes | `clients` | Clientes → Nuevo cliente | Alta de un cliente (con o sin lista de precios, con o sin dirección de entrega, con sus contactos) y, en el listado, cómo ver el detalle, editar y eliminar. |
+| Clientes | `clients` | Clientes → Nuevo cliente | Alta de un cliente (la dirección con el buscador de Google, con o sin lista de precios, con o sin dirección de entrega, con sus contactos) y, en el listado, cómo ver el detalle, editar y eliminar. |
 | Facturación | `bills` | Facturación → Nueva factura | Qué hay en Facturas y en Remitos, y cómo hacer una factura (precio de la lista o a mano según el cliente). |
 | Pagos de Clientes | `client-payments` | Pagos de Clientes → Nuevo pago | Registrar un pago (con uno o varios cheques si es con cheque) y las acciones del listado, incluida Anular. |
 | Compras | `purchases` | Compras → Nueva compra → Carga simple o Carga masiva | Diferencia entre carga simple y masiva y dos caminos (DEV-158): se elige una de las dos y el tutorial sigue con esa. Cargar una compra simple, o una fila de la carga masiva, con el importe total (el paso del detalle de productos solo lo muestra, porque es opcional), y las acciones del listado (ver, editar y anular; desde DEV-159 una compra se anula en lugar de eliminarse). |
