@@ -5,12 +5,12 @@ from rest_framework.test import APIRequestFactory
 from rest_framework.request import Request
 from rest_framework.parsers import JSONParser
 
-from cliente.models import Cliente
+from cliente.models import Cliente, Direccion
 from cliente.views import ClientViewSet
 from cliente.interfaces import IClientRepository
 from cliente.exceptions import ClientNotFoundException
 from contacto.models import Contacto
-from core.tests.factories import make_bill, make_client, make_client_payment, make_contact, make_locality, make_municipality, make_price_list, make_province, make_vat_condition
+from core.tests.factories import make_address, make_bill, make_client, make_client_payment, make_contact, make_price_list, make_vat_condition
 
 
 # ── Fixtures DB ────────────────────────────────────────────────────────────────
@@ -22,24 +22,57 @@ def factory():
 
 @pytest.fixture
 def db_setup(db):
-    provincia = make_province(id='06', nombre='Buenos Aires')
-    municipio = make_municipality(id='064270', nombre='CABA', provincia=provincia)
-    localidad = make_locality(id='0642701009', nombre='CABA', municipio=municipio)
     condicion_iva = make_vat_condition(descripcion='RI')
     cliente = make_client(
         cuit='20123456789',
         razon_social='Cliente Test S.A.',
         cuenta_corriente=Decimal('10000.00'),
-        localidad=localidad,
         condicion_IVA=condicion_iva,
     )
     contacto = make_contact(cliente=cliente, numero='1122334455')
     return {
         'cliente': cliente,
         'contacto': contacto,
-        'localidad': localidad,
         'condicion_iva': condicion_iva,
     }
+
+
+def _google_address(**overrides):
+    '''
+    Dirección como la manda el buscador de Google.
+    '''
+    address = {
+        'calle': 'Avenida Rivadavia',
+        'numero': '14500',
+        'piso_depto': '',
+        'localidad': 'Ramos Mejía',
+        'partido': 'La Matanza',
+        'provincia': 'Buenos Aires',
+        'codigo_postal': 'B1704',
+        'direccion_formateada': 'Av. Rivadavia 14500, B1704 Ramos Mejía, Provincia de Buenos Aires',
+        'place_id': 'ChIJ-rivadavia-14500',
+        'latitud': '-34.641300',
+        'longitud': '-58.564000',
+    }
+    address.update(overrides)
+    return address
+
+
+def _manual_address(**overrides):
+    '''
+    Dirección escrita a mano (Google no respondió): sin place_id, coordenadas ni dirección formateada.
+    '''
+    address = {
+        'calle': 'av. corrientes',
+        'numero': '1234',
+        'piso_depto': 'pb dto 4',
+        'localidad': 'balvanera',
+        'partido': '',
+        'provincia': 'ciudad autónoma de buenos aires',
+        'codigo_postal': '',
+    }
+    address.update(overrides)
+    return address
 
 
 # ── Fake repo ──────────────────────────────────────────────────────────────────
@@ -94,7 +127,7 @@ def _base_payload(db_setup, **overrides):
         'razon_social': 'Nuevo Cliente SRL',
         'cuenta_corriente': '0.00',
         'contactos': [{'numero': '1133445566'}],
-        'localidad': db_setup['localidad'].id,
+        'direccion': _google_address(),
         'condicion_IVA': db_setup['condicion_iva'].id,
         'fecha_inicio_ventas': '2024-01-01',
         'estado': True,
@@ -257,37 +290,132 @@ def test_create_sin_lista_de_precios(factory, db_setup):
 
 
 @pytest.mark.django_db
-def test_create_capitaliza_nombres_y_domicilio(factory, db_setup):
+def test_create_capitaliza_nombres(factory, db_setup):
     vs, _ = _make_viewset()
     payload = _base_payload(
         db_setup,
         razon_social='comedor iGLESIA San Justo sa',
         nombre_fantasia='el COMEDOR de  san justo',
-        domicilio='av. de mayo 301',
     )
     response = vs.create(Request(factory.post('/client/', payload, format='json'), parsers=[JSONParser()]))
     assert response.status_code == 201
     assert response.data['razon_social'] == 'Comedor Iglesia San Justo S.A.'
     assert response.data['nombre_fantasia'] == 'El Comedor De San Justo'
-    assert response.data['domicilio'] == 'Av. De Mayo 301'
 
 
 @pytest.mark.django_db
-def test_create_normaliza_abreviaturas_de_las_direcciones(factory, db_setup):
+def test_create_normaliza_la_direccion_escrita_a_mano(factory, db_setup):
     vs, _ = _make_viewset()
-    payload = _base_payload(
-        db_setup,
-        razon_social='dr gomez srl',
-        domicilio='AV corrientes 1234 pb',
-        localidad_entrega=db_setup['localidad'].id,
-        domicilio_entrega='ruta 3 km 45, esq gral paz',
-    )
+    payload = _base_payload(db_setup, razon_social='dr gomez srl', direccion=_manual_address())
     response = vs.create(Request(factory.post('/client/', payload, format='json'), parsers=[JSONParser()]))
     assert response.status_code == 201
-    assert response.data['domicilio'] == 'Av. Corrientes 1234 PB'
-    assert response.data['domicilio_entrega'] == 'Ruta 3 Km 45, Esq. Gral. Paz'
+    address = response.data['direccion']
+    assert address['calle'] == 'Av. Corrientes'
+    assert address['piso_depto'] == 'PB Dpto. 4'
+    assert address['localidad'] == 'Balvanera'
+    assert address['provincia'] == 'Ciudad Autónoma de Buenos Aires'
+    assert address['partido'] is None
+    assert address['codigo_postal'] is None
+    assert address['place_id'] is None
+    assert address['latitud'] is None
+    assert address['direccion_formateada'] == 'Av. Corrientes 1234, Balvanera, Ciudad Autónoma de Buenos Aires'
     # La razón social no es una dirección: "Dr" queda como está.
     assert response.data['razon_social'] == 'Dr Gomez S.R.L.'
+
+
+@pytest.mark.django_db
+def test_create_guarda_la_direccion_de_google_como_llega(factory, db_setup):
+    vs, _ = _make_viewset()
+    payload = _base_payload(db_setup, direccion=_google_address(piso_depto='local 2'))
+    response = vs.create(Request(factory.post('/client/', payload, format='json'), parsers=[JSONParser()]))
+    assert response.status_code == 201
+    address = Cliente.objects.get(id=response.data['id']).direccion
+    assert address.calle == 'Avenida Rivadavia'
+    assert address.numero == '14500'
+    assert address.partido == 'La Matanza'
+    assert address.direccion_formateada == 'Av. Rivadavia 14500, B1704 Ramos Mejía, Provincia de Buenos Aires'
+    assert address.place_id == 'ChIJ-rivadavia-14500'
+    assert address.latitud == Decimal('-34.641300')
+    assert address.longitud == Decimal('-58.564000')
+    # El piso/depto se escribe siempre a mano: se normaliza aunque la dirección sea de Google.
+    assert address.piso_depto == 'Local 2'
+
+
+@pytest.mark.django_db
+def test_create_guarda_la_referencia_como_llega(factory, db_setup):
+    vs, _ = _make_viewset()
+    payload = _base_payload(db_setup, direccion=_google_address(referencia='  portón verde, tocar timbre 2 '))
+    response = vs.create(Request(factory.post('/client/', payload, format='json'), parsers=[JSONParser()]))
+    assert response.status_code == 201
+    assert response.data['direccion']['referencia'] == 'portón verde, tocar timbre 2'
+
+
+@pytest.mark.django_db
+def test_create_referencia_vacia_queda_en_null(factory, db_setup):
+    vs, _ = _make_viewset()
+    payload = _base_payload(db_setup, direccion=_manual_address(referencia='   '))
+    response = vs.create(Request(factory.post('/client/', payload, format='json'), parsers=[JSONParser()]))
+    assert response.status_code == 201
+    address = Cliente.objects.get(id=response.data['id']).direccion
+    assert address.referencia is None
+
+
+@pytest.mark.django_db
+def test_create_piso_depto_largo_devuelve_400(factory, db_setup):
+    vs, _ = _make_viewset()
+    payload = _base_payload(db_setup, direccion=_google_address(piso_depto='esquina con el portón verde'))
+    response = vs.create(Request(factory.post('/client/', payload, format='json'), parsers=[JSONParser()]))
+    assert response.status_code == 400
+    assert 'hasta 20 caracteres' in str(response.data['direccion']['piso_depto'][0])
+
+
+@pytest.mark.django_db
+def test_create_sin_direccion(factory, db_setup):
+    vs, _ = _make_viewset()
+    payload = _base_payload(db_setup)
+    payload.pop('direccion')
+    response = vs.create(Request(factory.post('/client/', payload, format='json'), parsers=[JSONParser()]))
+    assert response.status_code == 400
+    assert 'direccion' in response.data
+    assert not Cliente.objects.filter(cuit=payload['cuit']).exists()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('field', ['calle', 'localidad', 'provincia'])
+def test_create_direccion_sin_campo_obligatorio(factory, db_setup, field):
+    vs, _ = _make_viewset()
+    payload = _base_payload(db_setup, direccion=_manual_address(**{field: '  '}))
+    response = vs.create(Request(factory.post('/client/', payload, format='json'), parsers=[JSONParser()]))
+    assert response.status_code == 400
+    assert field in response.data['direccion']
+    assert Direccion.objects.count() == 1  # solo la del cliente de db_setup
+
+
+@pytest.mark.django_db
+def test_create_direccion_con_latitud_sin_longitud(factory, db_setup):
+    vs, _ = _make_viewset()
+    payload = _base_payload(db_setup, direccion=_google_address(longitud=None))
+    response = vs.create(Request(factory.post('/client/', payload, format='json'), parsers=[JSONParser()]))
+    assert response.status_code == 400
+    assert 'direccion' in response.data
+
+
+@pytest.mark.django_db
+def test_create_direccion_con_coordenadas_fuera_de_rango(factory, db_setup):
+    vs, _ = _make_viewset()
+    payload = _base_payload(db_setup, direccion=_google_address(latitud='-134.000000'))
+    response = vs.create(Request(factory.post('/client/', payload, format='json'), parsers=[JSONParser()]))
+    assert response.status_code == 400
+    assert 'latitud' in response.data['direccion']
+
+
+@pytest.mark.django_db
+def test_create_que_falla_no_deja_direcciones_sueltas(factory, db_setup):
+    vs, _ = _make_viewset()
+    payload = _base_payload(db_setup, contactos=[{'id': 9999, 'numero': '1133445566'}])
+    response = vs.create(Request(factory.post('/client/', payload, format='json'), parsers=[JSONParser()]))
+    assert response.status_code == 400
+    assert Direccion.objects.count() == 1  # solo la del cliente de db_setup
 
 
 # ── UPDATE ─────────────────────────────────────────────────────────────────────
@@ -375,26 +503,10 @@ def test_update_capitaliza_razon_social(factory, db_setup):
 
 # ── DIRECCIÓN DE ENTREGA ───────────────────────────────────────────────────────
 
-class FakeDistrictService:
-    def __init__(self, district):
-        self.district = district
-        self.received = []
-
-    def create_or_get_district(self, district_data):
-        self.received.append(district_data)
-        return {'district': self.district} if self.district else None
-
-
-@pytest.fixture
-def delivery_district(db_setup):
-    municipio = db_setup['localidad'].municipio
-    return make_locality(id='0642701010', nombre='Palermo', municipio=municipio)
-
-
-def _set_delivery_address(client, district, address='Av. Corrientes 1234'):
-    client.localidad_entrega = district
-    client.domicilio_entrega = address
+def _set_delivery_address(client, **overrides):
+    client.direccion_entrega = make_address(**{'calle': 'Av. Corrientes', 'numero': '1234', **overrides})
     client.save()
+    return client.direccion_entrega
 
 
 @pytest.mark.django_db
@@ -403,105 +515,55 @@ def test_create_sin_direccion_de_entrega(factory, db_setup):
     payload = _base_payload(db_setup)
     response = vs.create(Request(factory.post('/client/', payload, format='json'), parsers=[JSONParser()]))
     assert response.status_code == 201
-    assert response.data['localidad_entrega'] is None
-    assert response.data['domicilio_entrega'] is None
+    assert response.data['direccion_entrega'] is None
 
 
 @pytest.mark.django_db
-def test_create_con_direccion_de_entrega(factory, db_setup, delivery_district):
+def test_create_con_direccion_de_entrega(factory, db_setup):
     vs, _ = _make_viewset()
-    payload = _base_payload(db_setup, localidad_entrega=delivery_district.id, domicilio_entrega='av. corrientes 1234')
+    delivery = _google_address(calle='Avenida Corrientes', numero='1234', place_id='ChIJ-corrientes')
+    payload = _base_payload(db_setup, direccion_entrega=delivery)
     response = vs.create(Request(factory.post('/client/', payload, format='json'), parsers=[JSONParser()]))
     assert response.status_code == 201
-    assert response.data['domicilio_entrega'] == 'Av. Corrientes 1234'
-    assert response.data['localidad_entrega']['id'] == delivery_district.id
-    assert response.data['localidad_entrega']['municipio']['provincia']['id'] == '06'
+    assert response.data['direccion_entrega']['calle'] == 'Avenida Corrientes'
     client = Cliente.objects.get(id=response.data['id'])
-    assert client.localidad_entrega == delivery_district
+    assert client.direccion_entrega.place_id == 'ChIJ-corrientes'
+    assert client.direccion_entrega != client.direccion
 
 
 @pytest.mark.django_db
-def test_create_direccion_de_entrega_en_null_y_vacia(factory, db_setup):
+def test_create_direccion_de_entrega_incompleta(factory, db_setup):
     vs, _ = _make_viewset()
-    payload = _base_payload(db_setup, localidad_entrega=None, domicilio_entrega='')
-    response = vs.create(Request(factory.post('/client/', payload, format='json'), parsers=[JSONParser()]))
-    assert response.status_code == 201
-    assert response.data['domicilio_entrega'] is None
-
-
-@pytest.mark.django_db
-def test_create_localidad_de_entrega_sin_domicilio(factory, db_setup, delivery_district):
-    vs, _ = _make_viewset()
-    payload = _base_payload(db_setup, localidad_entrega=delivery_district.id, domicilio_entrega='  ')
+    payload = _base_payload(db_setup, direccion_entrega=_manual_address(localidad=''))
     response = vs.create(Request(factory.post('/client/', payload, format='json'), parsers=[JSONParser()]))
     assert response.status_code == 400
-    assert 'domicilio_entrega' in response.data
+    assert 'localidad' in response.data['direccion_entrega']
 
 
 @pytest.mark.django_db
-def test_create_domicilio_de_entrega_sin_localidad(factory, db_setup):
-    vs, _ = _make_viewset()
-    payload = _base_payload(db_setup, domicilio_entrega='Av. Corrientes 1234')
-    response = vs.create(Request(factory.post('/client/', payload, format='json'), parsers=[JSONParser()]))
-    assert response.status_code == 400
-    assert 'localidad_entrega' in response.data
-
-
-@pytest.mark.django_db
-def test_create_resuelve_localidad_de_entrega_como_objeto(factory, db_setup, delivery_district):
-    vs, _ = _make_viewset()
-    vs.district_service = FakeDistrictService(delivery_district)
-    georef_district = {
-        'id': delivery_district.id,
-        'nombre': 'Palermo',
-        'municipio': {'id': '064270', 'nombre': 'CABA', 'provincia': {'id': '06', 'nombre': 'Buenos Aires'}},
-    }
-    payload = _base_payload(db_setup, localidad_entrega=georef_district, domicilio_entrega='Av. Corrientes 1234')
-    response = vs.create(Request(factory.post('/client/', payload, format='json'), parsers=[JSONParser()]))
-    assert response.status_code == 201
-    assert response.data['localidad_entrega']['id'] == delivery_district.id
-    assert vs.district_service.received == [georef_district]
-
-
-@pytest.mark.django_db
-def test_create_localidad_de_entrega_que_no_se_puede_procesar(factory, db_setup):
-    vs, _ = _make_viewset()
-    vs.district_service = FakeDistrictService(None)
-    payload = _base_payload(
-        db_setup,
-        localidad_entrega={'id': '999', 'nombre': 'X', 'municipio': {'id': '1'}},
-        domicilio_entrega='Av. Corrientes 1234',
-    )
-    response = vs.create(Request(factory.post('/client/', payload, format='json'), parsers=[JSONParser()]))
-    assert response.status_code == 400
-    assert response.data['detail'] == 'Error al procesar la localidad de entrega.'
-    assert not Cliente.objects.filter(cuit=payload['cuit']).exists()
-
-
-@pytest.mark.django_db
-def test_retrieve_con_direccion_de_entrega(factory, db_setup, delivery_district):
+def test_retrieve_con_direcciones(factory, db_setup):
     vs, _ = _make_viewset()
     client = db_setup['cliente']
-    _set_delivery_address(client, delivery_district)
+    _set_delivery_address(client, piso_depto='Local 2')
     response = vs.retrieve(
         Request(factory.get(f'/client/{client.id}/'), parsers=[JSONParser()]),
         pk=client.id,
     )
     assert response.status_code == 200
-    assert response.data['domicilio_entrega'] == 'Av. Corrientes 1234'
-    assert response.data['localidad_entrega']['nombre'] == 'Palermo'
+    assert response.data['direccion']['id'] == client.direccion.id
+    assert response.data['direccion']['localidad'] == 'Ramos Mejía'
+    assert response.data['direccion_entrega']['calle'] == 'Av. Corrientes'
+    assert response.data['direccion_entrega']['piso_depto'] == 'Local 2'
 
 
 @pytest.mark.django_db
-def test_update_agrega_direccion_de_entrega(factory, db_setup, delivery_district):
+def test_update_modifica_la_direccion_sin_crear_otra(factory, db_setup):
     vs, _ = _make_viewset()
     client = db_setup['cliente']
+    address_id = client.direccion.id
     payload = _base_payload(
-        db_setup,
-        cuit=client.cuit,
-        razon_social=client.razon_social,
-        localidad_entrega=delivery_district.id,
-        domicilio_entrega='Av. Corrientes 1234',
+        db_setup, cuit=client.cuit, razon_social=client.razon_social,
+        direccion=_google_address(calle='Avenida Gaona', numero='3500', localidad='Ciudadela'),
     )
     response = vs.update(
         Request(factory.put(f'/client/{client.id}/', payload, format='json'), parsers=[JSONParser()]),
@@ -509,86 +571,113 @@ def test_update_agrega_direccion_de_entrega(factory, db_setup, delivery_district
     )
     assert response.status_code == 200
     client.refresh_from_db()
-    assert client.localidad_entrega == delivery_district
-    assert client.domicilio_entrega == 'Av. Corrientes 1234'
+    assert client.direccion.id == address_id
+    assert client.direccion.calle == 'Avenida Gaona'
+    assert client.direccion.localidad == 'Ciudadela'
+    assert Direccion.objects.count() == 1
 
 
 @pytest.mark.django_db
-def test_update_quita_direccion_de_entrega(factory, db_setup, delivery_district):
+def test_update_completa_la_ubicacion_de_una_direccion_migrada(factory, db_setup):
     vs, _ = _make_viewset()
     client = db_setup['cliente']
-    _set_delivery_address(client, delivery_district)
+    client.direccion.place_id = None
+    client.direccion.latitud = None
+    client.direccion.longitud = None
+    client.direccion.save()
+    payload = _base_payload(db_setup, cuit=client.cuit, razon_social=client.razon_social)
+    response = vs.update(
+        Request(factory.put(f'/client/{client.id}/', payload, format='json'), parsers=[JSONParser()]),
+        pk=client.id,
+    )
+    assert response.status_code == 200
+    client.direccion.refresh_from_db()
+    assert client.direccion.place_id == 'ChIJ-rivadavia-14500'
+    assert client.direccion.latitud == Decimal('-34.641300')
+
+
+@pytest.mark.django_db
+def test_update_agrega_direccion_de_entrega(factory, db_setup):
+    vs, _ = _make_viewset()
+    client = db_setup['cliente']
     payload = _base_payload(
-        db_setup,
-        cuit=client.cuit,
-        razon_social=client.razon_social,
-        localidad_entrega=None,
-        domicilio_entrega=None,
+        db_setup, cuit=client.cuit, razon_social=client.razon_social,
+        direccion_entrega=_google_address(calle='Avenida Corrientes', numero='1234'),
     )
     response = vs.update(
         Request(factory.put(f'/client/{client.id}/', payload, format='json'), parsers=[JSONParser()]),
         pk=client.id,
     )
     assert response.status_code == 200
-    assert response.data['localidad_entrega'] is None
     client.refresh_from_db()
-    assert client.localidad_entrega is None
-    assert client.domicilio_entrega is None
+    assert client.direccion_entrega.calle == 'Avenida Corrientes'
 
 
 @pytest.mark.django_db
-def test_update_localidad_de_entrega_sin_domicilio(factory, db_setup, delivery_district):
+def test_update_quita_direccion_de_entrega_y_la_elimina(factory, db_setup):
     vs, _ = _make_viewset()
     client = db_setup['cliente']
-    payload = _base_payload(db_setup, cuit=client.cuit, razon_social=client.razon_social, localidad_entrega=delivery_district.id)
+    delivery_address = _set_delivery_address(client)
+    payload = _base_payload(db_setup, cuit=client.cuit, razon_social=client.razon_social, direccion_entrega=None)
+    response = vs.update(
+        Request(factory.put(f'/client/{client.id}/', payload, format='json'), parsers=[JSONParser()]),
+        pk=client.id,
+    )
+    assert response.status_code == 200
+    assert response.data['direccion_entrega'] is None
+    client.refresh_from_db()
+    assert client.direccion_entrega is None
+    assert not Direccion.objects.filter(id=delivery_address.id).exists()
+
+
+@pytest.mark.django_db
+def test_update_direccion_invalida_no_guarda_nada(factory, db_setup):
+    vs, _ = _make_viewset()
+    client = db_setup['cliente']
+    calle = client.direccion.calle
+    payload = _base_payload(
+        db_setup, cuit=client.cuit, razon_social='Nombre Que No Se Guarda', direccion=_manual_address(calle=''),
+    )
     response = vs.update(
         Request(factory.put(f'/client/{client.id}/', payload, format='json'), parsers=[JSONParser()]),
         pk=client.id,
     )
     assert response.status_code == 400
-    assert 'domicilio_entrega' in response.data
+    assert 'calle' in response.data['direccion']
     client.refresh_from_db()
-    assert client.localidad_entrega is None
+    assert client.razon_social == 'Cliente Test S.A.'
+    assert client.direccion.calle == calle
 
 
 @pytest.mark.django_db
-def test_partial_update_cambia_solo_domicilio_de_entrega(factory, db_setup, delivery_district):
+def test_partial_update_cambia_solo_el_piso_de_la_entrega(factory, db_setup):
     vs, _ = _make_viewset()
     client = db_setup['cliente']
-    _set_delivery_address(client, delivery_district)
+    delivery_address = _set_delivery_address(client)
+    payload = {'direccion_entrega': {'piso_depto': 'piso 3'}}
     response = vs.partial_update(
-        Request(factory.patch(f'/client/{client.id}/', {'domicilio_entrega': 'Thames 500'}, format='json'), parsers=[JSONParser()]),
+        Request(factory.patch(f'/client/{client.id}/', payload, format='json'), parsers=[JSONParser()]),
         pk=client.id,
     )
     assert response.status_code == 200
-    assert response.data['domicilio_entrega'] == 'Thames 500'
-    assert response.data['localidad_entrega']['id'] == delivery_district.id
+    delivery_address.refresh_from_db()
+    assert delivery_address.piso_depto == 'Piso 3'
+    assert delivery_address.calle == 'Av. Corrientes'
+    assert delivery_address.direccion_formateada.startswith('Calle')  # la de la factory, sin cambios
 
 
 @pytest.mark.django_db
-def test_partial_update_localidad_de_entrega_sin_domicilio(factory, db_setup, delivery_district):
+def test_partial_update_sin_direcciones_no_las_toca(factory, db_setup):
     vs, _ = _make_viewset()
     client = db_setup['cliente']
-    response = vs.partial_update(
-        Request(factory.patch(f'/client/{client.id}/', {'localidad_entrega': delivery_district.id}, format='json'), parsers=[JSONParser()]),
-        pk=client.id,
-    )
-    assert response.status_code == 400
-    assert 'domicilio_entrega' in response.data
-
-
-@pytest.mark.django_db
-def test_partial_update_sin_tocar_entrega_no_la_exige(factory, db_setup, delivery_district):
-    vs, _ = _make_viewset()
-    client = db_setup['cliente']
-    _set_delivery_address(client, delivery_district)
+    delivery_address = _set_delivery_address(client)
     response = vs.partial_update(
         Request(factory.patch(f'/client/{client.id}/', {'nombre_fantasia': 'Otro Nombre'}, format='json'), parsers=[JSONParser()]),
         pk=client.id,
     )
     assert response.status_code == 200
     client.refresh_from_db()
-    assert client.localidad_entrega == delivery_district
+    assert client.direccion_entrega == delivery_address
 
 
 # ── PARTIAL UPDATE ─────────────────────────────────────────────────────────────

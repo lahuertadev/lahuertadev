@@ -1,50 +1,123 @@
 from rest_framework import serializers
 from core.mixins import CapitalizedFieldsMixin
-from .models import Cliente
+from .models import Cliente, Direccion
 from tipo_condicion_iva.models import TipoCondicionIva
-from localidad.models import Localidad
 from lista_precios.models import ListaPrecios
-from localidad.serializers import DistrictResponseSerializer
 from tipo_condicion_iva.serializers import ConditionIvaTypeSerializer
 from lista_precios.serializers import PricesListSerializer
 from contacto.serializers import ContactSerializer, validate_contacts
-from .constants import ClientState
+from .constants import (
+    ClientState,
+    STREET_MAX_LENGTH,
+    FLOOR_MAX_LENGTH,
+    REFERENCE_MAX_LENGTH,
+    PLACE_NAME_MAX_LENGTH,
+    FORMATTED_ADDRESS_MAX_LENGTH,
+    COORDINATE_MAX_DIGITS,
+    COORDINATE_DECIMAL_PLACES,
+    OPTIONAL_ADDRESS_FIELDS,
+)
 
 
-class DeliveryAddressValidationMixin:
+class AddressSerializer(CapitalizedFieldsMixin, serializers.ModelSerializer):
     '''
-    Para serializers de alta/edición: la dirección de entrega es opcional, pero si
-    llega la localidad o el domicilio de entrega, se exigen los dos. En una edición
-    parcial, el campo que no llega se toma del cliente.
+    Dirección del cliente. Lo escrito a mano se normaliza (mayúsculas y abreviaturas);
+    lo que viene de Google (con place_id) ya llega bien, salvo el piso/depto, que es manual.
     '''
+    # Lo escrito a mano se normaliza como un domicilio, también la localidad, el partido y la
+    # provincia: abreviaturas ("gral" -> "Gral.") y conectores en minúscula ("Tres de Febrero").
+    manual_address_fields = ('calle', 'piso_depto', 'localidad', 'partido', 'provincia')
+    google_address_fields = ('piso_depto',)
+
+    calle = serializers.CharField(max_length=STREET_MAX_LENGTH, error_messages={
+        'blank': 'La calle es obligatoria.',
+        'required': 'La calle es obligatoria.',
+    })
+    localidad = serializers.CharField(max_length=PLACE_NAME_MAX_LENGTH, error_messages={
+        'blank': 'La localidad es obligatoria.',
+        'required': 'La localidad es obligatoria.',
+    })
+    provincia = serializers.CharField(max_length=PLACE_NAME_MAX_LENGTH, error_messages={
+        'blank': 'La provincia es obligatoria.',
+        'required': 'La provincia es obligatoria.',
+    })
+    direccion_formateada = serializers.CharField(
+        max_length=FORMATTED_ADDRESS_MAX_LENGTH,
+        required=False,
+        allow_blank=True,
+    )
+    latitud = serializers.DecimalField(
+        max_digits=COORDINATE_MAX_DIGITS, decimal_places=COORDINATE_DECIMAL_PLACES,
+        min_value=-90, max_value=90, required=False, allow_null=True,
+    )
+    longitud = serializers.DecimalField(
+        max_digits=COORDINATE_MAX_DIGITS, decimal_places=COORDINATE_DECIMAL_PLACES,
+        min_value=-180, max_value=180, required=False, allow_null=True,
+    )
+
+    class Meta:
+        model = Direccion
+        fields = [
+            'id',
+            'calle',
+            'numero',
+            'piso_depto',
+            'referencia',
+            'localidad',
+            'partido',
+            'provincia',
+            'codigo_postal',
+            'direccion_formateada',
+            'place_id',
+            'latitud',
+            'longitud',
+        ]
+        read_only_fields = ['id']
+        extra_kwargs = {
+            field: {'required': False, 'allow_null': True, 'allow_blank': True} for field in OPTIONAL_ADDRESS_FIELDS
+        }
+        extra_kwargs['piso_depto']['error_messages'] = {
+            'max_length': f'El piso o depto puede tener hasta {FLOOR_MAX_LENGTH} caracteres. Las referencias van en Referencia para la entrega.',
+        }
+        extra_kwargs['referencia']['error_messages'] = {
+            'max_length': f'La referencia puede tener hasta {REFERENCE_MAX_LENGTH} caracteres.',
+        }
+
+    def to_internal_value(self, data):
+        from_google = isinstance(data, dict) and bool(data.get('place_id'))
+        self.address_fields = self.google_address_fields if from_google else self.manual_address_fields
+        return super().to_internal_value(data)
 
     def validate(self, attrs):
-        attrs = super().validate(attrs)
+        for field in OPTIONAL_ADDRESS_FIELDS:
+            if field in attrs and not (attrs[field] or '').strip():
+                attrs[field] = None
 
-        def current_value(field):
-            if field in attrs:
-                return attrs[field]
-            return getattr(self.instance, field, None) if self.partial else None
+        if ('latitud' in attrs or 'longitud' in attrs) and (attrs.get('latitud') is None) != (attrs.get('longitud') is None):
+            raise serializers.ValidationError('La ubicación tiene que tener latitud y longitud.')
 
-        delivery_district = current_value('localidad_entrega')
-        delivery_address = (current_value('domicilio_entrega') or '').strip()
-
-        if delivery_district and not delivery_address:
-            raise serializers.ValidationError({'domicilio_entrega': 'La dirección de entrega es obligatoria.'})
-        if delivery_address and not delivery_district:
-            raise serializers.ValidationError({'localidad_entrega': 'La localidad de entrega es obligatoria.'})
-
-        if 'domicilio_entrega' in attrs and not delivery_address:
-            attrs['domicilio_entrega'] = None
+        # En un PATCH, si no llega la dirección formateada, queda la que estaba.
+        partial = getattr(self.root, 'partial', False)
+        if not partial and not (attrs.get('direccion_formateada') or '').strip():
+            attrs['direccion_formateada'] = format_address(attrs)
         return attrs
 
 
-class ClientCreateSerializer(DeliveryAddressValidationMixin, CapitalizedFieldsMixin, serializers.ModelSerializer):
+def format_address(attrs):
+    '''
+    Arma la dirección en una línea para las escritas a mano.
+    Ej.: "Av. Rivadavia 14500, Ramos Mejía, La Matanza, Buenos Aires".
+    '''
+    street = ' '.join(part for part in (attrs.get('calle'), attrs.get('numero')) if part)
+    parts = (street, attrs.get('localidad'), attrs.get('partido'), attrs.get('provincia'))
+    return ', '.join(part for part in parts if part)
+
+
+class ClientCreateSerializer(CapitalizedFieldsMixin, serializers.ModelSerializer):
     '''
     DTO para la creación o modificación de clientes.
     '''
     capitalized_fields = ('razon_social', 'nombre_fantasia')
-    address_fields = ('domicilio', 'domicilio_entrega')
 
     cuit = serializers.RegexField(
         regex=r'^\d{11}$',
@@ -65,11 +138,10 @@ class ClientCreateSerializer(DeliveryAddressValidationMixin, CapitalizedFieldsMi
     )
 
 
-    localidad = serializers.PrimaryKeyRelatedField(queryset=Localidad.objects.all())
+    direccion = AddressSerializer()
+    direccion_entrega = AddressSerializer(required=False, allow_null=True)
     condicion_IVA = serializers.PrimaryKeyRelatedField(queryset=TipoCondicionIva.objects.all())
     lista_precios = serializers.PrimaryKeyRelatedField(queryset=ListaPrecios.objects.all(), required=False, allow_null=True)
-    localidad_entrega = serializers.PrimaryKeyRelatedField(queryset=Localidad.objects.all(), required=False, allow_null=True)
-    domicilio_entrega = serializers.CharField(max_length=200, required=False, allow_null=True, allow_blank=True)
     contactos = ContactSerializer(many=True)
 
     class Meta:
@@ -79,16 +151,14 @@ class ClientCreateSerializer(DeliveryAddressValidationMixin, CapitalizedFieldsMi
             'cuit',
             'razon_social',
             'cuenta_corriente',
-            'domicilio',
-            'localidad',
+            'direccion',
             'condicion_IVA',
             'contactos',
             'fecha_inicio_ventas',
             'nombre_fantasia',
             'estado',
             'lista_precios',
-            'domicilio_entrega',
-            'localidad_entrega',
+            'direccion_entrega',
         ]
 
     def validate_contactos(self, value):
@@ -104,12 +174,11 @@ class ClientCreateSerializer(DeliveryAddressValidationMixin, CapitalizedFieldsMi
             raise serializers.ValidationError('La razón social ya se encuentra registrada.')
         return value
 
-class ClientUpdateSerializer(DeliveryAddressValidationMixin, CapitalizedFieldsMixin, serializers.ModelSerializer):
+class ClientUpdateSerializer(CapitalizedFieldsMixin, serializers.ModelSerializer):
     '''
     DTO para la creación o modificación de clientes.
     '''
     capitalized_fields = ('razon_social', 'nombre_fantasia')
-    address_fields = ('domicilio', 'domicilio_entrega')
 
     cuit = serializers.RegexField(
         regex=r'^\d{11}$',
@@ -129,11 +198,10 @@ class ClientUpdateSerializer(DeliveryAddressValidationMixin, CapitalizedFieldsMi
         }
     )
 
-    localidad = serializers.PrimaryKeyRelatedField(queryset=Localidad.objects.all())
+    direccion = AddressSerializer()
+    direccion_entrega = AddressSerializer(required=False, allow_null=True)
     condicion_IVA = serializers.PrimaryKeyRelatedField(queryset=TipoCondicionIva.objects.all())
     lista_precios = serializers.PrimaryKeyRelatedField(queryset=ListaPrecios.objects.all(), required=False, allow_null=True)
-    localidad_entrega = serializers.PrimaryKeyRelatedField(queryset=Localidad.objects.all(), required=False, allow_null=True)
-    domicilio_entrega = serializers.CharField(max_length=200, required=False, allow_null=True, allow_blank=True)
     contactos = ContactSerializer(many=True)
 
     class Meta:
@@ -143,16 +211,14 @@ class ClientUpdateSerializer(DeliveryAddressValidationMixin, CapitalizedFieldsMi
             'cuit',
             'razon_social',
             'cuenta_corriente',
-            'domicilio',
-            'localidad',
+            'direccion',
             'condicion_IVA',
             'contactos',
             'fecha_inicio_ventas',
             'nombre_fantasia',
             'estado',
             'lista_precios',
-            'domicilio_entrega',
-            'localidad_entrega',
+            'direccion_entrega',
         ]
 
     def validate_contactos(self, value):
@@ -181,10 +247,10 @@ class ClientResponseSerializer(serializers.ModelSerializer):
     '''
     DTO para mostrar la información del cliente
     '''
-    localidad = DistrictResponseSerializer()
+    direccion = AddressSerializer(read_only=True)
     condicion_IVA = ConditionIvaTypeSerializer()
     lista_precios = PricesListSerializer(read_only=True)
-    localidad_entrega = DistrictResponseSerializer(allow_null=True)
+    direccion_entrega = AddressSerializer(read_only=True, allow_null=True)
     contactos = ContactSerializer(many=True, read_only=True)
 
     class Meta:
@@ -194,14 +260,12 @@ class ClientResponseSerializer(serializers.ModelSerializer):
             'cuit',
             'razon_social',
             'cuenta_corriente',
-            'domicilio',
-            'localidad',
+            'direccion',
             'condicion_IVA',
             'contactos',
             'fecha_inicio_ventas',
             'nombre_fantasia',
             'estado',
             'lista_precios',
-            'domicilio_entrega',
-            'localidad_entrega',
+            'direccion_entrega',
         ]

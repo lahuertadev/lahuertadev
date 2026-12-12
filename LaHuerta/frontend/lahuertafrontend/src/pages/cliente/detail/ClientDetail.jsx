@@ -22,6 +22,9 @@ import DeleteButton from '../../../components/DeleteButton';
 import EditButton from '../../../components/EditButton';
 import ContactList from '../../../components/ContactList';
 import DetailSection, { DetailField, detailLabelCls } from '../../../components/DetailSection';
+import PageHeader from '../../../components/PageHeader';
+import { GoogleMapsProvider } from '../../../components/AddressField';
+import AddressDetail from '../../../components/AddressField/AddressDetail';
 
 
 // Subtítulo de un grupo de campos dentro de una sección (ej. Facturación y Entrega en Dirección).
@@ -86,17 +89,14 @@ const ClientDetail = () => {
   return (
     <div className="w-full max-w-7xl mx-auto space-y-8 pb-12">
 
-      {/* Breadcrumbs + Volver arriba a la derecha, separados del contenido con la misma línea que el pie */}
-      <div className="flex items-center justify-between gap-4 pb-4 border-b border-border-subtle">
-        <nav className="flex items-center flex-wrap gap-2 text-sm font-medium text-on-surface-muted">
-          <span className="whitespace-nowrap hover:text-accent cursor-pointer transition-colors" onClick={() => navigate('/')}>Inicio</span>
-          <span className="text-xs">›</span>
-          <span className="whitespace-nowrap hover:text-accent cursor-pointer transition-colors" onClick={() => navigate('/client')}>Clientes</span>
-          <span className="text-xs">›</span>
-          <span className="text-on-surface font-semibold">{client.razon_social}</span>
-        </nav>
-        <BackButton onClick={() => navigate('/client')} className="shrink-0 px-5 py-2.5 text-sm" />
-      </div>
+      <PageHeader
+        breadcrumbs={[
+          { label: 'Inicio', path: '/' },
+          { label: 'Clientes', path: '/client' },
+          { label: client.razon_social },
+        ]}
+        onBack={() => navigate('/client')}
+      />
 
       {/* 1. Datos de la Empresa */}
       <DetailSection icon={<BusinessIcon sx={{ fontSize: 20 }} />} title="Datos de la Empresa">
@@ -107,25 +107,19 @@ const ClientDetail = () => {
 
       {/* 2. Dirección: la de facturación y la de entrega */}
       <DetailSection icon={<LocationOnIcon sx={{ fontSize: 20 }} />} title="Dirección">
-        <h3 className={groupTitleCls}>Facturación</h3>
-        <DetailField label="Provincia" value={client.localidad?.municipio?.provincia?.nombre} />
-        <DetailField label="Municipio" value={client.localidad?.municipio?.nombre} />
-        <DetailField label="Localidad" value={client.localidad?.nombre} />
-        <DetailField label="Dirección" value={client.domicilio} />
+        <GoogleMapsProvider>
+          <h3 className={groupTitleCls}>Facturación</h3>
+          <AddressDetail address={client.direccion} />
 
-        <div className="md:col-span-3 border-t border-border-subtle" />
+          <div className="md:col-span-3 border-t border-border-subtle" />
 
-        <h3 className={groupTitleCls}>Entrega</h3>
-        {client.localidad_entrega ? (
-          <>
-            <DetailField label="Provincia" value={client.localidad_entrega.municipio?.provincia?.nombre} />
-            <DetailField label="Municipio" value={client.localidad_entrega.municipio?.nombre} />
-            <DetailField label="Localidad" value={client.localidad_entrega.nombre} />
-            <DetailField label="Dirección" value={client.domicilio_entrega} />
-          </>
-        ) : (
-          <DetailField label="Dirección" value="Igual a la de facturación" />
-        )}
+          <h3 className={groupTitleCls}>Entrega</h3>
+          {client.direccion_entrega ? (
+            <AddressDetail address={client.direccion_entrega} />
+          ) : (
+            <DetailField label="Dirección" value="Igual a la de facturación" />
+          )}
+        </GoogleMapsProvider>
       </DetailSection>
 
       {/* 3. Facturación */}
@@ -168,6 +162,10 @@ const ClientDetail = () => {
       {/* Acciones: mismo layout que FormActions (abajo a la derecha; en mobile apiladas a lo ancho, la principal arriba).
           En desktop se elimina desde el listado; en mobile no hay acciones en la grilla, por eso Eliminar va acá. */}
       <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3 sm:gap-4 pt-4 border-t border-border-subtle">
+        {/* En mobile Volver no está arriba (PageHeader): va abajo de todo. */}
+        {isMobile && (
+          <BackButton onClick={() => navigate('/client')} className="w-full px-6 py-2.5 text-sm" />
+        )}
         {isMobile && (
           <DeleteButton onClick={() => setConfirmOpen(true)} />
         )}

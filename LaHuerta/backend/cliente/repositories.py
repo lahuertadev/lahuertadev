@@ -1,5 +1,6 @@
-from .models import Cliente
-from .interfaces import IClientRepository
+from .models import Cliente, Direccion
+from .interfaces import IClientRepository, IAddressRepository
+from django.db import transaction
 from django.db.models import Q
 from .constants import ClientState
 
@@ -7,7 +8,7 @@ from .constants import ClientState
 class ClientRepository(IClientRepository):
 
     def get_all_clients(self, cuit=None, searchQuery=None, address=None, state=None):
-        queryset = Cliente.objects.prefetch_related('contactos')
+        queryset = Cliente.objects.select_related('direccion', 'direccion_entrega').prefetch_related('contactos')
 
         if cuit:
             queryset = queryset.filter(cuit__icontains=cuit)
@@ -20,8 +21,9 @@ class ClientRepository(IClientRepository):
 
         if address:
             queryset = queryset.filter(
-                Q(domicilio__icontains=address) |
-                Q(localidad__descripcion__icontains=address)
+                Q(direccion__direccion_formateada__icontains=address) |
+                Q(direccion__localidad__icontains=address) |
+                Q(direccion__partido__icontains=address)
             )
 
         if state:
@@ -47,7 +49,14 @@ class ClientRepository(IClientRepository):
         return client
 
     def delete_client(self, client):
-        client.delete()
+        '''
+        Elimina el cliente y sus direcciones.
+        '''
+        addresses = [address for address in (client.direccion, client.direccion_entrega) if address]
+        with transaction.atomic():
+            client.delete()
+            for address in addresses:
+                address.delete()
 
     def update_balance(self, client):
         '''
@@ -56,3 +65,18 @@ class ClientRepository(IClientRepository):
         '''
         client.save(update_fields=['cuenta_corriente'])
         return client
+
+
+class AddressRepository(IAddressRepository):
+
+    def create_address(self, data):
+        return Direccion.objects.create(**data)
+
+    def modify_address(self, address, data):
+        for key, value in data.items():
+            setattr(address, key, value)
+        address.save()
+        return address
+
+    def delete_address(self, address):
+        address.delete()

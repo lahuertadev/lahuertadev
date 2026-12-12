@@ -10,6 +10,7 @@ import BackButton from '../../../components/BackButton';
 import { useDarkModeSync } from '../../../hooks/useDarkModeSync';
 import '../../../styles/print-invoice.css';
 import logoLaHuerta from '../../../assets/logo-lahuerta-sin-fondo.png';
+import { formatLocality, formatProvince, formatStreet } from '../../../utils/address';
 
 const EMISOR = {
   nombre: 'LA HUERTA',
@@ -167,10 +168,9 @@ const InvoicePrintView = () => {
                 <span className="invoice-label">Domicilio Comercial:</span>
                 <span className="invoice-value-line">
                   {[
-                    cliente?.domicilio,
-                    cliente?.localidad?.nombre,
-                    cliente?.localidad?.municipio?.nombre,
-                    cliente?.localidad?.municipio?.provincia?.nombre,
+                    formatStreet(cliente?.direccion),
+                    formatLocality(cliente?.direccion),
+                    formatProvince(cliente?.direccion?.provincia),
                   ].filter(Boolean).join(' - ')}
                 </span>
               </div>
@@ -218,20 +218,20 @@ const InvoicePrintView = () => {
                     : item.producto?.tipo_unidad?.descripcion;
                   return (
                     <tr key={idx}>
-                      <td className="desc">{item.producto?.descripcion}</td>
-                      <td className="center">{qty}</td>
-                      <td className="center">{unitMedida || ''}</td>
+                      <td>{item.producto?.descripcion}</td>
+                      <td>{qty}</td>
+                      <td>{unitMedida || ''}</td>
                       <td>{unitPrice.toLocaleString('es-AR', { minimumFractionDigits: 2 })}</td>
-                      <td className="center">0,00</td>
+                      <td>0,00</td>
                       <td>{subtotal.toLocaleString('es-AR', { minimumFractionDigits: 2 })}</td>
-                      <td className="center">{parseFloat(item.iva_rate || 10.5).toLocaleString('es-AR')}%</td>
+                      <td>{parseFloat(item.iva_rate || 10.5).toLocaleString('es-AR')}%</td>
                       <td>{subtotalWithVat.toLocaleString('es-AR', { minimumFractionDigits: 2 })}</td>
                     </tr>
                   );
                 })}
                 {Array.from({ length: Math.max(0, ITEMS_PER_PAGE - pageItems.length) }).map((_, i) => (
                   <tr key={`empty-${i}`}>
-                    <td className="desc">&nbsp;</td>
+                    <td>&nbsp;</td>
                     <td></td><td></td><td></td><td></td><td></td><td></td><td></td>
                   </tr>
                 ))}

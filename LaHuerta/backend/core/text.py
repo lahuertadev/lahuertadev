@@ -40,8 +40,10 @@ ADDRESS_ABBREVIATIONS = {
     'sto': 'Sto.',
     'nro': 'Nro.',
     'esq': 'Esq.',
-    'dto': 'Dto.',
+    # Departamento: "dto", "dpto" y "depto" se escriben igual.
+    'dto': 'Dpto.',
     'dpto': 'Dpto.',
+    'depto': 'Dpto.',
     'mz': 'Mz.',
     'mza': 'Mza.',
     'km': 'Km',
@@ -51,6 +53,10 @@ ADDRESS_ABBREVIATIONS = {
     's/n': 'S/N',
     'caba': 'CABA',
 }
+
+# Conectores de los nombres de calles y localidades: van en minúscula salvo al principio
+# ("Tres de Febrero", "Lomas del Palomar", "Av. de Mayo").
+ADDRESS_CONNECTORS = {'de', 'del', 'y'}
 
 # Puntuación pegada al final de una palabra que no es parte de ella (ej. "pb, dto 4").
 TRAILING_PUNCTUATION = re.compile(r'^(.*?)([,;]*)$')
@@ -66,11 +72,13 @@ def _capitalize_word(word):
     return word.capitalize()
 
 
-def _capitalize_address_word(word):
+def _capitalize_address_word(word, is_first=False):
     body, punctuation = TRAILING_PUNCTUATION.match(word).groups()
     abbreviation = ADDRESS_ABBREVIATIONS.get(body.lower().replace('.', ''))
     if abbreviation:
         return abbreviation + punctuation
+    if not is_first and body.lower() in ADDRESS_CONNECTORS:
+        return word.lower()
     return _capitalize_word(word)
 
 
@@ -88,8 +96,9 @@ def capitalize_words(value):
 def capitalize_address(value):
     '''
     Igual que capitalize_words, y además escribe las abreviaturas de las direcciones de una sola
-    forma (ver ADDRESS_ABBREVIATIONS): "av corrientes 1234 pb" -> "Av. Corrientes 1234 PB".
+    forma (ver ADDRESS_ABBREVIATIONS): "av corrientes 1234 pb" -> "Av. Corrientes 1234 PB", y deja
+    en minúscula los conectores (ver ADDRESS_CONNECTORS): "tres de febrero" -> "Tres de Febrero".
     '''
     if not value:
         return value
-    return ' '.join(_capitalize_address_word(word) for word in value.split())
+    return ' '.join(_capitalize_address_word(word, is_first=index == 0) for index, word in enumerate(value.split()))
