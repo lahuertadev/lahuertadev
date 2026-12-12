@@ -10,6 +10,7 @@ import BackButton from '../../../components/BackButton';
 import { useDarkModeSync } from '../../../hooks/useDarkModeSync';
 import '../../../styles/print-invoice.css';
 import logoLaHuerta from '../../../assets/logo-lahuerta-sin-fondo.png';
+import { formatLocality, formatProvince, formatStreet } from '../../../utils/address';
 
 const EMISOR = {
   nombre: 'LA HUERTA',
@@ -167,10 +168,9 @@ const InvoicePrintView = () => {
                 <span className="invoice-label">Domicilio Comercial:</span>
                 <span className="invoice-value-line">
                   {[
-                    cliente?.domicilio,
-                    cliente?.localidad?.nombre,
-                    cliente?.localidad?.municipio?.nombre,
-                    cliente?.localidad?.municipio?.provincia?.nombre,
+                    formatStreet(cliente?.direccion),
+                    formatLocality(cliente?.direccion),
+                    formatProvince(cliente?.direccion?.provincia),
                   ].filter(Boolean).join(' - ')}
                 </span>
               </div>

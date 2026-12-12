@@ -9,6 +9,7 @@ import BackButton from '../../../components/BackButton';
 import { useDarkModeSync } from '../../../hooks/useDarkModeSync';
 import '../../../styles/print-remito.css';
 import logoLaHuerta from '../../../assets/logo-lahuerta-sin-fondo.png';
+import { formatLocality, formatStreet } from '../../../utils/address';
 
 const LA_HUERTA = {
   nombre: 'La Huerta',
@@ -117,12 +118,12 @@ const BillPrintView = () => {
           </div>
           <div className="remito-receptor-row">
             <span className="remito-label">Domicilio:</span>
-            <span className="remito-value remito-value-line">{cliente?.domicilio || ''}</span>
+            <span className="remito-value remito-value-line">{formatStreet(cliente?.direccion)}</span>
           </div>
           <div className="remito-receptor-row remito-receptor-row-split">
             <div className="remito-receptor-left">
               <span className="remito-label">Localidad:</span>
-              <span className="remito-value remito-value-line">{cliente?.localidad?.nombre + ' - ' + cliente?.localidad?.municipio?.nombre || ''}</span>
+              <span className="remito-value remito-value-line">{formatLocality(cliente?.direccion)}</span>
             </div>
             <div className="remito-receptor-right">
               <span className="remito-label">Cliente N°:</span>

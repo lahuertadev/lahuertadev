@@ -32,6 +32,7 @@ import PageHeader from '../../../components/PageHeader';
 import { extractErrorMessage } from '../../../utils/errors';
 import { TUTORIAL_EVENTS } from '../../../constants/tutorials';
 import { emitTutorialEvent } from '../../../utils/tutorial';
+import { formatStreet } from '../../../utils/address';
 
 const DEBIT_NOTE_CODES = new Set([2, 7, 12, 52]);
 const CREDIT_NOTE_CODES = new Set([3, 8, 13, 53]);
@@ -720,14 +721,14 @@ const FacturaForm = () => {
             readOnly
             label="Domicilio"
             name="clientDomicilio"
-            value={selectedClient.domicilio || ''}
+            value={formatStreet(selectedClient.direccion)}
             onChange={() => {}}
           />
           <CustomInput
             readOnly
             label="Localidad"
             name="clientLocalidad"
-            value={selectedClient.localidad?.nombre || ''}
+            value={selectedClient.direccion?.localidad || ''}
             onChange={() => {}}
           />
           <CustomInput

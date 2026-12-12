@@ -5,7 +5,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { loadOptions } from '../../../utils/selectOptions';
 import { extractErrorMessage } from '../../../utils/errors';
-import { clientUrl, ConditionIvaTypeUrl, provincesUrl, priceListUrl } from '../../../constants/urls';
+import { clientUrl, ConditionIvaTypeUrl, priceListUrl } from '../../../constants/urls';
 import { useToast } from '../../../context/ToastContext';
 import BasicDatePicker from '../../../components/DatePicker';
 import BusinessIcon from '@mui/icons-material/BusinessOutlined';
@@ -23,6 +23,8 @@ import PageHeader from '../../../components/PageHeader';
 import Switch from '../../../components/Switch';
 import RequiredMark from '../../../components/RequiredMark';
 import ContactFields, { EMPTY_CONTACT, contactsSchema, toContactRows, toContactsPayload } from '../../../components/ContactFields';
+import AddressField, { GoogleMapsProvider, addressSchema } from '../../../components/AddressField';
+import { EMPTY_ADDRESS, toAddressForm, toAddressPayload } from '../../../utils/address';
 import { TUTORIAL_EVENTS } from '../../../constants/tutorials';
 import { emitTutorialEvent } from '../../../utils/tutorial';
 
@@ -39,43 +41,18 @@ const BACKEND_TO_FORM_FIELD = {
   cuit: 'cuit',
   razon_social: 'businessName',
   cuenta_corriente: 'checkingAccount',
-  domicilio: 'address',
   nombre_fantasia: 'fantasyName',
-  domicilio_entrega: 'deliveryAddress',
-  localidad_entrega: 'deliveryDistrict',
+  direccion: 'billingAddress',
+  direccion_entrega: 'deliveryAddress',
 };
 
-// Opciones de municipio y localidad de cada dirección (cada una tiene su propia cascada).
-const ADDRESS_OPTION_KEYS = {
-  billing: { cities: 'cities', districts: 'districts' },
-  delivery: { cities: 'deliveryCities', districts: 'deliveryDistricts' },
+// Primer mensaje de error de un campo (las direcciones traen sus errores por campo).
+const firstMessage = (value) => {
+  if (typeof value === 'string') return value;
+  if (Array.isArray(value)) return firstMessage(value[0]);
+  if (value && typeof value === 'object') return firstMessage(Object.values(value)[0]);
+  return null;
 };
-
-const BILLING_ADDRESS_FIELDS = { province: 'province', city: 'city', district: 'district', address: 'address' };
-const DELIVERY_ADDRESS_FIELDS = {
-  province: 'deliveryProvince',
-  city: 'deliveryCity',
-  district: 'deliveryDistrict',
-  address: 'deliveryAddress',
-};
-
-// Localidad del backend (con municipio y provincia) → opciones de los selects.
-const toAddressOptions = (district) => ({
-  province: { name: district.municipio.provincia.nombre, value: district.municipio.provincia.id },
-  city: { name: district.municipio.nombre, value: district.municipio.id },
-  district: { name: district.nombre, value: district.id },
-});
-
-// Opciones de los selects → localidad para el backend, que la crea si no existe (georef).
-const toDistrictPayload = (province, city, district) => ({
-  id: district?.value,
-  nombre: district?.name,
-  municipio: {
-    id: city?.value,
-    nombre: city?.name,
-    provincia: { id: province?.value, nombre: province?.name },
-  },
-});
 
 const extractFieldErrors = (error) => {
   const data = error?.response?.data;
@@ -84,9 +61,8 @@ const extractFieldErrors = (error) => {
   for (const [key, value] of Object.entries(data)) {
     if (key === 'detail' || key === 'error') continue;
     const formField = BACKEND_TO_FORM_FIELD[key];
-    if (formField && Array.isArray(value) && value.length) {
-      result[formField] = value[0];
-    }
+    const message = formField && firstMessage(value);
+    if (message) result[formField] = message;
   }
   return result;
 };
@@ -127,89 +103,6 @@ const HelpTooltip = ({ text }) => (
   </Tooltip>
 );
 
-// Provincia, Municipio, Localidad y Dirección de una dirección del cliente (facturación o entrega).
-// `fields` son los nombres de los campos en Formik y `tourPrefix` el prefijo de sus data-tour.
-// `addressRequired`: la calle es obligatoria en la de entrega; en la de facturación es opcional.
-const AddressFields = ({ fields, options, tourPrefix, form, onProvinceChange, onCityChange, addressRequired = false }) => {
-  const { values, errors, touched, handleChange, setFieldValue, setValues, setTouched } = form;
-  return (
-    <>
-      <div className="flex flex-col gap-1" data-tour={`${tourPrefix}-province`}>
-        <label className={labelCls}>Provincia<RequiredMark /></label>
-        <select
-          value={values[fields.province]?.value || ''}
-          onChange={async (e) => {
-            const selected = options.provinces.find(o => String(o.value) === e.target.value) || null;
-            setValues(prev => ({ ...prev, [fields.province]: selected, [fields.city]: null, [fields.district]: null }));
-            setTouched(prev => ({ ...prev, [fields.city]: false, [fields.district]: false }), false);
-            await onProvinceChange(selected);
-          }}
-          aria-required="true"
-          className={inputCls(touched[fields.province] && errors[fields.province])}
-        >
-          <option value="">Seleccionar...</option>
-          {options.provinces.map(opt => (
-            <option key={opt.value} value={opt.value}>{opt.name}</option>
-          ))}
-        </select>
-        <FieldError error={errors[fields.province]} touched={touched[fields.province]} />
-      </div>
-      <div className="flex flex-col gap-1" data-tour={`${tourPrefix}-city`}>
-        <label className={labelCls}>Municipio<RequiredMark /></label>
-        <select
-          value={values[fields.city]?.value || ''}
-          onChange={async (e) => {
-            const selected = options.cities.find(o => String(o.value) === e.target.value) || null;
-            setValues(prev => ({ ...prev, [fields.city]: selected, [fields.district]: null }));
-            setTouched(prev => ({ ...prev, [fields.district]: false }), false);
-            await onCityChange(selected);
-          }}
-          aria-required="true"
-          className={inputCls(touched[fields.city] && errors[fields.city], !options.cities.length)}
-          disabled={!options.cities.length}
-        >
-          <option value="">Seleccionar...</option>
-          {options.cities.map(opt => (
-            <option key={opt.value} value={opt.value}>{opt.name}</option>
-          ))}
-        </select>
-        <FieldError error={errors[fields.city]} touched={touched[fields.city]} />
-      </div>
-      <div className="flex flex-col gap-1" data-tour={`${tourPrefix}-district`}>
-        <label className={labelCls}>Localidad<RequiredMark /></label>
-        <select
-          value={values[fields.district]?.value || ''}
-          onChange={(e) => {
-            const selected = options.districts.find(o => String(o.value) === e.target.value) || null;
-            setFieldValue(fields.district, selected);
-          }}
-          aria-required="true"
-          className={inputCls(touched[fields.district] && errors[fields.district], !options.districts.length)}
-          disabled={!options.districts.length}
-        >
-          <option value="">Seleccionar...</option>
-          {options.districts.map(opt => (
-            <option key={opt.value} value={opt.value}>{opt.name}</option>
-          ))}
-        </select>
-        <FieldError error={errors[fields.district]} touched={touched[fields.district]} />
-      </div>
-      <div className="flex flex-col gap-1" data-tour={`${tourPrefix}-address`}>
-        <label className={labelCls}>Dirección{addressRequired && <RequiredMark />}</label>
-        <input
-          name={fields.address}
-          value={values[fields.address] || ''}
-          onChange={handleChange}
-          placeholder="Calle y número"
-          aria-required={addressRequired || undefined}
-          className={inputCls(touched[fields.address] && errors[fields.address])}
-        />
-        <FieldError error={errors[fields.address]} touched={touched[fields.address]} />
-      </div>
-    </>
-  );
-};
-
 const PRICE_LIST_HELP = (
   <ul className="list-disc pl-4 space-y-1">
     <li><strong>Sí:</strong> el precio se toma de la lista asignada.</li>
@@ -228,11 +121,6 @@ const STATE_HELP = (
 const ClientForm = () => {
   const [selectOptions, setSelectOptions] = useState({
     ivaCondition: [],
-    provinces: [],
-    cities: [],
-    districts: [],
-    deliveryCities: [],
-    deliveryDistricts: [],
     priceLists: [],
   });
 
@@ -240,15 +128,9 @@ const ClientForm = () => {
     cuit: '',
     businessName: '',
     fantasyName: '',
-    province: null,
-    city: null,
-    district: null,
-    address: '',
+    billingAddress: { ...EMPTY_ADDRESS },
     hasDeliveryAddress: false,
-    deliveryProvince: null,
-    deliveryCity: null,
-    deliveryDistrict: null,
-    deliveryAddress: '',
+    deliveryAddress: { ...EMPTY_ADDRESS },
     ivaCondition: null,
     usesPriceList: true,
     priceList: null,
@@ -266,72 +148,23 @@ const ClientForm = () => {
     const ivaCondition = await loadOptions(ConditionIvaTypeUrl, (data) =>
       data.map((item) => ({ name: item.descripcion, value: item.id }))
     );
-    const provinces = await loadOptions(provincesUrl, (data) =>
-      [...data.provincias]
-        .map((item) => ({ name: item.nombre, value: item.id }))
-        .sort((a, b) => a.name.localeCompare(b.name))
-    );
     const priceLists = await loadOptions(priceListUrl, (data) =>
       data.map((item) => ({ name: item.nombre, value: item.id }))
     );
-    setSelectOptions({ ivaCondition, provinces, cities: [], districts: [], deliveryCities: [], deliveryDistricts: [], priceLists });
-  };
-
-  const loadCitiesByProvinceId = async (province, target = 'billing') => {
-    const keys = ADDRESS_OPTION_KEYS[target];
-    if (!province?.value || province.value === -1) {
-      setSelectOptions((prev) => ({ ...prev, [keys.cities]: [], [keys.districts]: [] }));
-      return;
-    }
-    const citiesUrl = `https://apis.datos.gob.ar/georef/api/municipios?provincia=${province.value}&campos=id,nombre&max=150`;
-    const cities = await loadOptions(citiesUrl, (data) =>
-      [...data.municipios]
-        .map((item) => ({ name: item.nombre, value: item.id }))
-        .sort((a, b) => a.name.localeCompare(b.name))
-    );
-    setSelectOptions((prev) => ({ ...prev, [keys.cities]: cities, [keys.districts]: [] }));
-  };
-
-  const loadDistrictsByCityId = async (city, target = 'billing') => {
-    const keys = ADDRESS_OPTION_KEYS[target];
-    if (!city?.value || city.value === -1) {
-      setSelectOptions((prev) => ({ ...prev, [keys.districts]: [] }));
-      return;
-    }
-    const districtsUrl = `https://apis.datos.gob.ar/georef/api/localidades?municipio=${city.value}&campos=id,nombre&max=50`;
-    const districts = await loadOptions(districtsUrl, (data) =>
-      [...data.localidades]
-        .map((item) => ({ name: item.nombre, value: item.id }))
-        .sort((a, b) => a.name.localeCompare(b.name))
-    );
-    setSelectOptions((prev) => ({ ...prev, [keys.districts]: districts }));
+    setSelectOptions({ ivaCondition, priceLists });
   };
 
   const fetchItemToEdit = async () => {
     try {
       const response = await axios.get(`${clientUrl}${id}/`);
       const data = response.data;
-      const { province, city, district } = toAddressOptions(data.localidad);
-      await loadCitiesByProvinceId(province);
-      await loadDistrictsByCityId(city);
-      const delivery = data.localidad_entrega ? toAddressOptions(data.localidad_entrega) : null;
-      if (delivery) {
-        await loadCitiesByProvinceId(delivery.province, 'delivery');
-        await loadDistrictsByCityId(delivery.city, 'delivery');
-      }
       setInitialValues({
         cuit: data.cuit,
         businessName: data.razon_social,
         fantasyName: data.nombre_fantasia,
-        province,
-        city,
-        district,
-        address: data.domicilio,
-        hasDeliveryAddress: Boolean(delivery),
-        deliveryProvince: delivery?.province ?? null,
-        deliveryCity: delivery?.city ?? null,
-        deliveryDistrict: delivery?.district ?? null,
-        deliveryAddress: data.domicilio_entrega || '',
+        billingAddress: toAddressForm(data.direccion),
+        hasDeliveryAddress: Boolean(data.direccion_entrega),
+        deliveryAddress: toAddressForm(data.direccion_entrega),
         ivaCondition: { name: data.condicion_IVA.descripcion, value: data.condicion_IVA.id },
         usesPriceList: data.lista_precios != null,
         priceList: data.lista_precios ? { name: data.lista_precios.nombre, value: data.lista_precios.id } : null,
@@ -348,24 +181,11 @@ const ClientForm = () => {
   const validationSchema = Yup.object({
     cuit: Yup.string().required('CUIT es obligatorio'),
     businessName: Yup.string().required('Razón Social es obligatoria'),
-    province: Yup.object().nullable().required('La provincia es obligatoria'),
-    city: Yup.object().nullable().required('El municipio es obligatorio'),
-    district: Yup.object().nullable().required('La localidad es obligatoria'),
-    deliveryProvince: Yup.object().nullable().when('hasDeliveryAddress', {
+    billingAddress: addressSchema,
+    // La de entrega se valida solo si se entrega en otra dirección.
+    deliveryAddress: Yup.mixed().when('hasDeliveryAddress', {
       is: true,
-      then: (schema) => schema.required('La provincia de entrega es obligatoria'),
-    }),
-    deliveryCity: Yup.object().nullable().when('hasDeliveryAddress', {
-      is: true,
-      then: (schema) => schema.required('El municipio de entrega es obligatorio'),
-    }),
-    deliveryDistrict: Yup.object().nullable().when('hasDeliveryAddress', {
-      is: true,
-      then: (schema) => schema.required('La localidad de entrega es obligatoria'),
-    }),
-    deliveryAddress: Yup.string().nullable().when('hasDeliveryAddress', {
-      is: true,
-      then: (schema) => schema.trim().required('La dirección de entrega es obligatoria'),
+      then: () => addressSchema,
     }),
     ivaCondition: Yup.object().nullable().required('La Condición de IVA es obligatoria'),
     priceList: Yup.object().nullable().when('usesPriceList', {
@@ -379,12 +199,8 @@ const ClientForm = () => {
   const mapFormDataToBackend = (values) => ({
     cuit: values.cuit,
     razon_social: values.businessName,
-    localidad: toDistrictPayload(values.province, values.city, values.district),
-    domicilio: values.address,
-    localidad_entrega: values.hasDeliveryAddress
-      ? toDistrictPayload(values.deliveryProvince, values.deliveryCity, values.deliveryDistrict)
-      : null,
-    domicilio_entrega: values.hasDeliveryAddress ? values.deliveryAddress : null,
+    direccion: toAddressPayload(values.billingAddress),
+    direccion_entrega: values.hasDeliveryAddress ? toAddressPayload(values.deliveryAddress) : null,
     condicion_IVA: values.ivaCondition?.value,
     lista_precios: values.usesPriceList ? values.priceList?.value : null,
     contactos: toContactsPayload(values.contacts),
@@ -425,6 +241,7 @@ const ClientForm = () => {
   }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
+    <GoogleMapsProvider>
     <Formik
       initialValues={initialValues}
       validationSchema={validationSchema}
@@ -486,16 +303,16 @@ const ClientForm = () => {
               </div>
             </SectionCard>
 
-            {/* 2. Dirección: la de facturación y, si es otra, la de entrega */}
+            {/* 2. Dirección: la de facturación y, si es otra, la de entrega (buscador de Google) */}
             <SectionCard icon={<LocationOnIcon sx={{ fontSize: 20 }} />} title="Dirección">
               <h3 className={groupTitleCls}>Facturación</h3>
-              <AddressFields
-                fields={BILLING_ADDRESS_FIELDS}
-                options={{ provinces: selectOptions.provinces, cities: selectOptions.cities, districts: selectOptions.districts }}
-                tourPrefix="client"
-                form={formik}
-                onProvinceChange={(province) => loadCitiesByProvinceId(province)}
-                onCityChange={(city) => loadDistrictsByCityId(city)}
+              <AddressField
+                value={values.billingAddress}
+                onChange={(address) => setFieldValue('billingAddress', address)}
+                onBlur={() => setFieldTouched('billingAddress', true)}
+                error={errors.billingAddress}
+                touched={touched.billingAddress}
+                tourId="client-address"
               />
 
               <div className="md:col-span-3 border-t border-border-subtle" />
@@ -508,43 +325,25 @@ const ClientForm = () => {
                     checked={values.hasDeliveryAddress}
                     ariaLabel="¿Se entrega en otra dirección?"
                     onChange={(checked) => {
-                      if (checked) {
-                        setFieldValue('hasDeliveryAddress', true);
-                      } else {
-                        setValues(prev => ({
-                          ...prev,
-                          hasDeliveryAddress: false,
-                          deliveryProvince: null,
-                          deliveryCity: null,
-                          deliveryDistrict: null,
-                          deliveryAddress: '',
-                        }));
-                        setTouched(prev => ({
-                          ...prev,
-                          deliveryProvince: false,
-                          deliveryCity: false,
-                          deliveryDistrict: false,
-                          deliveryAddress: false,
-                        }), false);
-                        setSelectOptions(prev => ({ ...prev, deliveryCities: [], deliveryDistricts: [] }));
-                      }
+                      setValues(prev => ({ ...prev, hasDeliveryAddress: checked, deliveryAddress: { ...EMPTY_ADDRESS } }));
+                      setTouched(prev => ({ ...prev, deliveryAddress: false }), false);
                     }}
                   />
                 </div>
               </div>
               {values.hasDeliveryAddress && (
-                <div className="md:col-span-3 grid grid-cols-1 md:grid-cols-3 gap-6">
+                <>
                   <h3 className={groupTitleCls}>Entrega</h3>
-                  <AddressFields
-                    fields={DELIVERY_ADDRESS_FIELDS}
-                    options={{ provinces: selectOptions.provinces, cities: selectOptions.deliveryCities, districts: selectOptions.deliveryDistricts }}
-                    tourPrefix="client-delivery"
-                    addressRequired
-                    form={formik}
-                    onProvinceChange={(province) => loadCitiesByProvinceId(province, 'delivery')}
-                    onCityChange={(city) => loadDistrictsByCityId(city, 'delivery')}
+                  <AddressField
+                    label="Dirección de entrega"
+                    value={values.deliveryAddress}
+                    onChange={(address) => setFieldValue('deliveryAddress', address)}
+                    onBlur={() => setFieldTouched('deliveryAddress', true)}
+                    error={errors.deliveryAddress}
+                    touched={touched.deliveryAddress}
+                    tourId="client-delivery-address"
                   />
-                </div>
+                </>
               )}
             </SectionCard>
 
@@ -676,6 +475,7 @@ const ClientForm = () => {
         );
       }}
     </Formik>
+    </GoogleMapsProvider>
   );
 };
 
