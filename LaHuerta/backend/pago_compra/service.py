@@ -6,11 +6,14 @@ from estado_cheque import constants as check_status
 from cheque.exceptions import CheckNotFoundException
 from cheque_propio.exceptions import OwnCheckNotFoundException
 from cheque_propio.models import OwnCheck
+from compra.constants import BuyState
 from compra.service import BuyService
+from proveedor.constants import AccountMovementType
 from .constants import PAYMENT_TYPE_CHECK, PAYMENT_TYPE_OWN_CHECK, PaymentState
 from .exceptions import (
     PaymentApplicationsExceedAmountException,
     PaymentCancelBlockedException,
+    PaymentCancelledPurchaseException,
     PaymentEditBlockedException,
     PurchasePaymentNotFoundException,
     PaymentExceedsBalanceException,
@@ -19,10 +22,21 @@ from .exceptions import (
 )
 
 
+def current_purchase_applications(payment):
+    '''
+    Imputaciones del pago a compras vigentes: lo que el pago tiene aplicado a compras. Las de
+    compras anuladas quedan como registro, pero esa parte del pago cuenta a cuenta.
+    '''
+    return [
+        application for application in payment.purchase_applications.all()
+        if application.compra.estado_compra == BuyState.VIGENTE
+    ]
+
+
 def reduce_payment_amount(payment_repository, payment, amount):
     '''
-    Baja el importe del pago en amount (un cheque que se cayó), descontándolo de sus compras de
-    la más nueva a la más vieja y, si no alcanzan, de lo que tenía a cuenta. El pago no se elimina
+    Baja el importe del pago en amount (un cheque que se cayó), descontándolo de sus compras vigentes
+    de la más nueva a la más vieja y, si no alcanzan, de lo que tenía a cuenta. El pago no se elimina
     aunque quede en cero. La cuenta corriente del proveedor la ajusta quien llama.
     '''
     amount = Decimal(str(amount))
@@ -41,11 +55,11 @@ def reduce_payment_amount(payment_repository, payment, amount):
 
 class PurchasePaymentService:
 
-    def __init__(self, payment_repository, check_repository, check_service, supplier_repository, own_check_repository=None):
+    def __init__(self, payment_repository, check_repository, check_service, account_service, own_check_repository=None):
         self.payment_repository = payment_repository
         self.check_repository = check_repository
         self.check_service = check_service
-        self.supplier_repository = supplier_repository
+        self.account_service = account_service
         self.own_check_repository = own_check_repository
 
     @transaction.atomic
@@ -89,8 +103,9 @@ class PurchasePaymentService:
             self.check_service.endorse_check(check, payment)
             self.payment_repository.add_client_check_use(payment, check)
 
-        supplier.cuenta_corriente -= amount_paid
-        self.supplier_repository.update_balance(supplier)
+        self.account_service.record_movement(
+            supplier, AccountMovementType.PAYMENT, -amount_paid, payment.fecha_pago, pago_compra=payment,
+        )
 
         return payment
 
@@ -101,11 +116,16 @@ class PurchasePaymentService:
 
     def _validate_applications(self, applications, supplier, amount_paid, current_applied=None):
         '''
-        Cada compra es del proveedor y no recibe más que su saldo pendiente; entre todas no superan
-        el importe del pago. current_applied: al editar, lo que el pago ya le aplicaba a cada compra.
+        Cada compra es del proveedor, está vigente y no recibe más que su saldo pendiente; entre todas
+        no superan el importe del pago. current_applied: al editar, lo que el pago ya le aplicaba a
+        cada compra.
         '''
         current_applied = current_applied or {}
         for buy, amount in applications:
+            if buy.estado_compra == BuyState.ANULADA:
+                raise PaymentCancelledPurchaseException(
+                    f'La compra N° {buy.id:08d} está anulada: no se le puede aplicar el pago.'
+                )
             if buy.proveedor_id != supplier.id:
                 raise PaymentSupplierMismatchException(
                     f'La compra N° {buy.id:08d} no corresponde al proveedor del pago.'
@@ -157,7 +177,7 @@ class PurchasePaymentService:
     def update_payment(self, payment_id: int, data: dict):
         '''
         Edita la fecha, el importe y las compras de un pago vigente; sin compras en data, conserva
-        las que tenía. Un pago con cheques no cambia su importe. La diferencia de importe se ajusta
+        las que tenía. Las imputaciones a compras anuladas no se editan: quedan como registro. Un pago con cheques no cambia su importe. La diferencia de importe se ajusta
         en la cuenta corriente del proveedor.
         '''
         payment = self.payment_repository.get_by_id(payment_id)
@@ -174,7 +194,7 @@ class PurchasePaymentService:
                 'Para cambiar los cheques, anulá el pago y cargalo de nuevo.'
             )
 
-        current_applications = list(payment.purchase_applications.all())
+        current_applications = current_purchase_applications(payment)
         current_applied = {application.compra_id: application.importe for application in current_applications}
         if 'compras' in data:
             applications = self._build_applications(data['compras'])
@@ -185,10 +205,10 @@ class PurchasePaymentService:
         if 'compras' in data:
             self.payment_repository.replace_purchase_applications(payment, applications)
 
-        if difference:
-            supplier = payment.proveedor
-            supplier.cuenta_corriente -= difference
-            self.supplier_repository.update_balance(supplier)
+        self.account_service.record_movement(
+            payment.proveedor, AccountMovementType.PAYMENT_EDIT, -difference, timezone.localdate(),
+            pago_compra=payment,
+        )
 
         return self.payment_repository.update(payment, {
             'importe_abonado': new_amount,
@@ -232,9 +252,10 @@ class PurchasePaymentService:
             if own_check.estado == OwnCheck.State.EMITIDO:
                 self.own_check_repository.update(own_check, {'pago_compra': None})
 
-        supplier = payment.proveedor
-        supplier.cuenta_corriente += payment.importe_abonado
-        self.supplier_repository.update_balance(supplier)
+        self.account_service.record_movement(
+            payment.proveedor, AccountMovementType.PAYMENT_CANCEL, payment.importe_abonado,
+            timezone.localdate(), pago_compra=payment,
+        )
 
         return self.payment_repository.update(payment, {
             'estado_pago': PaymentState.ANULADO,

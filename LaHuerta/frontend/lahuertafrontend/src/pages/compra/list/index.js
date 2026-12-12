@@ -1,10 +1,13 @@
+import axios from 'axios';
+import BlockIcon from '@mui/icons-material/Block';
 import { buyUrl } from '../../../constants/urls';
 import { columns } from '../../../constants/grid/Compra';
+import { BUY_LIST_TABS, BUY_STATES, CANCEL_BUY_REASON, isCancelledBuy } from '../../../constants/buy';
 import { formatCurrency } from '../../../utils/currency';
 import { formatDate } from '../../../utils/date';
 import { formatDocumentNumber } from '../../../utils/documentNumber';
 import GenericList from '../../../components/List';
-import DeleteBuyMessage from '../shared/DeleteBuyMessage';
+import CancelBuyMessage from '../shared/CancelBuyMessage';
 import { useNavigate } from 'react-router-dom';
 
 const mapBuyData = (data) =>
@@ -15,9 +18,12 @@ const mapBuyData = (data) =>
     supplier: buy.proveedor.nombre,
     senia: formatCurrency(buy.senia),
     amount: formatCurrency(buy.importe),
-    paymentStatus: buy.payment_status,
+    // Una compra anulada muestra "Anulada" en lugar de su estado de pago.
+    paymentStatus: isCancelledBuy(buy) ? BUY_STATES.CANCELLED : buy.payment_status,
     outstandingBalance: formatCurrency(buy.outstanding_balance),
-    // Para el diálogo de eliminar.
+    // Compra anulada: queda como registro, sin editar ni volver a anular.
+    isCancelled: isCancelledBuy(buy),
+    // Para el diálogo de anular.
     buy,
   }));
 
@@ -41,22 +47,23 @@ const data = {
     { label: 'Fecha hasta',  name: 'fecha_hasta',  type: 'date'   },
   ],
   newLabelText: 'Nueva compra',
-  // Solapas debajo del título (parámetro payment_status del backend). Todas al entrar, como en Cheques;
-  // Por pagar junta las pendientes y las parciales (las que tienen saldo).
-  tabs: {
-    param: 'payment_status',
-    ariaLabel: 'Estado de pago de las compras',
-    options: [
-      { label: 'Todas', value: '' },
-      { label: 'Por pagar', value: 'por_pagar', tone: 'attention' },
-      { label: 'Abonadas', value: 'abonadas' },
-    ],
-  },
-  deleteDialogTitle: 'Eliminar compra',
-  deleteMessage: (row) => <DeleteBuyMessage buy={row.buy} />,
-  deleteConfirmLabel: 'Eliminar compra',
-  deleteSuccessMessage: (count) => (count > 1 ? `Se eliminaron ${count} compras correctamente.` : 'La compra se eliminó correctamente.'),
-  // Detalle, Editar y Eliminar en una sola columna "Acción" (como Pagos de Compras), para dejarle más lugar a los datos.
+  // Solapas Vigentes / Por pagar / Abonadas / Anuladas debajo del título.
+  tabs: BUY_LIST_TABS,
+  multiSelect: false,
+  // Una compra no se elimina: se anula (borrado lógico), con un motivo, y queda como registro (DEV-159).
+  deleteLabel: 'Anular',
+  deleteIcon: BlockIcon,
+  deleteDialogTitle: 'Anular compra',
+  deleteMessage: (row) => <CancelBuyMessage buy={row.buy} />,
+  deleteConfirmLabel: 'Anular compra',
+  deleteReason: CANCEL_BUY_REASON,
+  deleteRequest: (id, reason) => axios.post(`${buyUrl}${id}/cancel/`, { motivo: reason }),
+  deleteSuccessMessage: () => 'La compra se anuló correctamente.',
+  canEdit: (row) => !row.isCancelled,
+  canDelete: (row) => !row.isCancelled,
+  editDisabledReason: 'La compra está anulada: no se puede editar',
+  deleteDisabledReason: 'La compra ya está anulada',
+  // Detalle, Editar y Anular en una sola columna "Acción" (como Pagos de Compras), para dejarle más lugar a los datos.
   groupActions: true,
 };
 

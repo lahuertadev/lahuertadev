@@ -4,8 +4,9 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import axios from 'axios';
 import CompraDetail from './CompraDetail';
 import { ToastProvider } from '../../../context/ToastContext';
+import { formatDate } from '../../../utils/date';
 
-jest.mock('axios', () => ({ get: jest.fn(), delete: jest.fn() }));
+jest.mock('axios', () => ({ get: jest.fn(), post: jest.fn() }));
 
 const BUY = {
   id: 12,
@@ -96,48 +97,125 @@ test('un pago anulado no muestra la etiqueta del cheque', async () => {
   expect(screen.queryByText('Cheque rechazado')).not.toBeInTheDocument();
 });
 
-describe('Eliminar la compra (en el celular)', () => {
-  const desktopMatchMedia = window.matchMedia;
+const CANCELLED = {
+  ...BUY,
+  estado_compra: 'ANULADA',
+  fecha_anulacion: '2026-11-20',
+  motivo_anulacion: 'Se cargó dos veces',
+};
+
+describe('Compra anulada', () => {
+  test('muestra la anulación con su fecha y motivo, y los pagos como registro', async () => {
+    renderDetail(CANCELLED);
+
+    expect(await screen.findByText('Anulación')).toBeInTheDocument();
+    expect(screen.getByText('Compra anulada')).toBeInTheDocument();
+    expect(screen.getByText(formatDate('2026-11-20'))).toBeInTheDocument();
+    expect(screen.getByText('Se cargó dos veces')).toBeInTheDocument();
+    expect(screen.getByText('Pago N° 00000005')).toBeInTheDocument();
+  });
+
+  test('no se puede editar ni anular', async () => {
+    renderDetail(CANCELLED);
+    await screen.findByText('Anulación');
+
+    expect(screen.queryByRole('button', { name: /Editar/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Anular/ })).toBeNull();
+  });
+
+  test('una compra vigente no muestra la anulación', async () => {
+    renderDetail(BUY);
+    await screen.findByText('Pago N° 00000005');
+
+    expect(screen.queryByText('Anulación')).toBeNull();
+    expect(screen.getByRole('button', { name: /Editar compra/ })).toBeInTheDocument();
+  });
+});
+
+describe('Anular la compra (en el celular)', () => {
+  // Se toma en el beforeEach: al definir el describe todavía no corrió el beforeAll que lo arma.
+  let desktopMatchMedia;
   beforeEach(() => {
+    desktopMatchMedia = window.matchMedia;
     window.matchMedia = (query) => ({ matches: query.includes('max-width'), media: query, addEventListener: jest.fn(), removeEventListener: jest.fn() });
   });
   afterEach(() => { window.matchMedia = desktopMatchMedia; jest.clearAllMocks(); });
 
-  const openDialog = async () => {
-    renderDetail({ ...BUY, senia: '200.00', payments: [] });
-    fireEvent.click(await screen.findByRole('button', { name: /Eliminar/ }));
+  const openDialog = async (buy = {}) => {
+    renderDetail({ ...BUY, senia: '200.00', current_payments: [], ...buy });
+    fireEvent.click(await screen.findByRole('button', { name: /Anular/ }));
     return screen.getByRole('dialog');
   };
 
-  test('el diálogo explica qué se elimina y cuánto baja la deuda (importe menos seña)', async () => {
+  test('el diálogo explica qué se anula y cuánto baja la deuda (importe menos seña)', async () => {
     const dialog = await openDialog();
 
     expect(within(dialog).getByText('00000012')).toBeInTheDocument();
     expect(within(dialog).getByText('Ricardo')).toBeInTheDocument();
     expect(within(dialog).getByText(/La deuda con el proveedor baja \$\s?800/)).toBeInTheDocument();
-    expect(within(dialog).getByText(/aunque esté anulado, no se va a poder eliminar/)).toBeInTheDocument();
-    expect(within(dialog).getByRole('button', { name: 'Eliminar compra' })).toBeInTheDocument();
+    expect(within(dialog).getByText(/Vas a anular la compra/)).toHaveTextContent(/\(con \$\s?200,00 de seña\)\. Queda como registro y no se puede editar\./);
+    expect(within(dialog).getByRole('button', { name: /Anular compra/ })).toBeInTheDocument();
   });
 
-  test('al eliminar vuelve al listado', async () => {
-    axios.delete.mockResolvedValue({});
-    const dialog = await openDialog();
+  test('dice qué pagos vigentes pasan a cuenta y por cuánto', async () => {
+    const dialog = await openDialog({ current_payments: [{ id: 5, importe_aplicado: '200.00' }, { id: 6, importe_aplicado: '500.00' }] });
 
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Eliminar compra' }));
-
-    expect(await screen.findByText('Listado de compras')).toBeInTheDocument();
-    expect(screen.getByText('La compra se eliminó correctamente.')).toBeInTheDocument();
+    expect(within(dialog).getByText(/El pago N° 00000005 deja de aplicarle \$\s?200,00/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/El pago N° 00000006 deja de aplicarle \$\s?500,00/)).toBeInTheDocument();
   });
 
-  test('si un pago la cubre, muestra el motivo del backend y se queda en el detalle', async () => {
-    const detail = 'No se puede eliminar la compra porque la cubre el pago N° 00000005. Editá el pago y destildá la compra para poder eliminarla.';
-    axios.delete.mockRejectedValue({ response: { data: { detail } } });
+  test('sin motivo no se puede confirmar', async () => {
     const dialog = await openDialog();
 
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Eliminar compra' }));
+    expect(within(dialog).getByRole('button', { name: /Anular compra/ })).toBeDisabled();
+    fireEvent.change(within(dialog).getByLabelText(/Motivo de la anulación/), { target: { value: '   ' } });
+    expect(within(dialog).getByRole('button', { name: /Anular compra/ })).toBeDisabled();
+  });
 
-    expect(await screen.findByText(detail)).toBeInTheDocument();
+  test('al anular manda el motivo y muestra la compra anulada', async () => {
+    axios.post.mockResolvedValue({ data: CANCELLED });
+    const dialog = await openDialog();
+
+    fireEvent.change(within(dialog).getByLabelText(/Motivo de la anulación/), { target: { value: ' Se cargó dos veces ' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: /Anular compra/ }));
+
+    expect(await screen.findByText('Anulación')).toBeInTheDocument();
+    expect(axios.post).toHaveBeenCalledWith(expect.stringMatching(/\/buy\/12\/cancel\/$/), { motivo: 'Se cargó dos veces' });
+    expect(screen.getByText('La compra se anuló correctamente.')).toBeInTheDocument();
+  });
+
+  test('si el backend la rechaza, muestra el motivo y la compra sigue vigente', async () => {
+    axios.post.mockRejectedValue({ response: { data: { detail: 'La compra ya está anulada.' } } });
+    const dialog = await openDialog();
+
+    fireEvent.change(within(dialog).getByLabelText(/Motivo de la anulación/), { target: { value: 'Duplicada' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: /Anular compra/ }));
+
+    expect(await screen.findByText('La compra ya está anulada.')).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(screen.queryByText('Listado de compras')).toBeNull();
+    expect(screen.queryByText('Anulación')).toBeNull();
+  });
+});
+
+describe('cuenta corriente del proveedor', () => {
+  const MOVEMENTS = [
+    { id: 1, fecha: '2026-10-22', tipo: 'COMPRA', descripcion: 'Compra', importe: '1000.00', saldo_anterior: '5000.00', saldo_posterior: '6000.00', numero_cheque: null },
+    { id: 2, fecha: '2026-11-02', tipo: 'ANULACION_COMPRA', descripcion: 'Anulación de compra', importe: '-1000.00', saldo_anterior: '6000.00', saldo_posterior: '5000.00', numero_cheque: null },
+  ];
+
+  test('muestra los movimientos de la compra con el saldo antes y después', async () => {
+    renderDetail({ ...BUY, account_movements: MOVEMENTS });
+
+    expect(await screen.findByRole('heading', { name: 'Cuenta corriente del proveedor' })).toBeInTheDocument();
+    expect(screen.getByText('Anulación de compra')).toBeInTheDocument();
+    expect(screen.getByText('+$1.000,00')).toBeInTheDocument();
+    expect(screen.getByText('-$1.000,00')).toBeInTheDocument();
+  });
+
+  test('una compra sin movimientos registrados no muestra la sección', async () => {
+    renderDetail({ ...BUY, account_movements: [] });
+
+    await screen.findByText('Pago N° 00000005');
+    expect(screen.queryByRole('heading', { name: 'Cuenta corriente del proveedor' })).toBeNull();
   });
 });

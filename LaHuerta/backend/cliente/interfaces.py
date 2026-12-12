@@ -30,3 +30,19 @@ class IClientRepository(ABC):
     @abstractmethod
     def update_balance(self, client):
         pass
+
+
+
+class IAddressRepository(ABC):
+
+    @abstractmethod
+    def create_address(self, data):
+        pass
+
+    @abstractmethod
+    def modify_address(self, address, data):
+        pass
+
+    @abstractmethod
+    def delete_address(self, address):
+        pass

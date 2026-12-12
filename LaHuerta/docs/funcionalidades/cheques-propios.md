@@ -118,7 +118,7 @@ Si el cheque todavía no se usó, la sección avisa que no está asociado a ning
 ## Endpoints involucrados
 - `GET /api/own-checks/` — Listado con filtros opcionales (`state`, `bank`, `available`: emitidos sin pago vigente)
 - `POST /api/own-checks/` — Crear cheque
-- `GET /api/own-checks/:id/` — Detalle de cheque. Incluye `supplier` (`id`, `nombre`, `puesto`, el del pago vigente) y `payments` (`id`, `fecha_pago`, `tipo` `COMPRA`/`A_CUENTA`, `compras` (`[{id, fecha}]`, vacía si es a cuenta), `importe_abonado`, `estado_pago`), incluidos los pagos anulados.
+- `GET /api/own-checks/:id/` — Detalle de cheque. Incluye `supplier` (`id`, `nombre`, `puesto`, el del pago vigente) y `payments` (`id`, `fecha_pago`, `tipo` `COMPRA`/`A_CUENTA`, `compras` (`[{id, fecha}]`, solo las vigentes; vacía si es a cuenta o si sus compras se anularon, DEV-159), `importe_abonado`, `estado_pago`), incluidos los pagos anulados.
 - `PUT /api/own-checks/:id/` — Editar cheque
 - `DELETE /api/own-checks/:id/` — Eliminar cheque (falla si se usó en pagos, vigentes o anulados)
 - `POST /api/own-checks/:id/cash/` — Cobrar cheque

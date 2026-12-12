@@ -3,6 +3,7 @@ from .models import OwnCheck
 from banco.models import Banco
 from banco.serializers import BankSerializer
 from pago_compra.constants import PAYMENT_KIND_PURCHASE, PAYMENT_KIND_ON_ACCOUNT, PaymentState
+from pago_compra.service import current_purchase_applications
 
 
 class OwnCheckCreateSerializer(serializers.ModelSerializer):
@@ -78,11 +79,11 @@ class OwnCheckResponseSerializer(serializers.ModelSerializer):
         return {'id': supplier.id, 'nombre': supplier.nombre, 'puesto': supplier.puesto}
 
     def get_purchases(self, obj):
-        '''Ids de las compras que cubre el pago vigente hecho con el cheque.'''
+        '''Ids de las compras vigentes que cubre el pago vigente hecho con el cheque.'''
         payment = self._current_payment(obj)
         if not payment:
             return []
-        return [application.compra_id for application in payment.purchase_applications.all()]
+        return [application.compra_id for application in current_purchase_applications(payment)]
 
     def get_payments(self, obj):
         uses = sorted(obj.payment_uses.all(), key=lambda use: (use.pago_compra.fecha_pago, use.pago_compra.id))
@@ -103,8 +104,9 @@ class OwnCheckResponseSerializer(serializers.ModelSerializer):
 
     @staticmethod
     def _purchase_applications(payment):
+        '''Compras vigentes del pago: lo aplicado a una compra anulada cuenta a cuenta (DEV-159).'''
         return sorted(
-            payment.purchase_applications.all(),
+            current_purchase_applications(payment),
             key=lambda application: (application.compra.fecha, application.compra.id),
         )
 

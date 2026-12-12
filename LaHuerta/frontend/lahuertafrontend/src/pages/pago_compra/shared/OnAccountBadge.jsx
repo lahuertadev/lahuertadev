@@ -23,6 +23,12 @@ export const CancelledBadge = ({ className = '' }) => (
   <StatusBadge tone="danger" label="Pago anulado" className={className} />
 );
 
+// "Compra anulada": la compra del pago se anuló (DEV-159). El pago la sigue mostrando como registro y lo que
+// le aplicaba quedó a cuenta.
+export const CancelledBuyBadge = ({ className = '' }) => (
+  <StatusBadge tone="danger" label="Compra anulada" className={className} />
+);
+
 // "Cheque rechazado" / "Cheque anulado": se cayó un cheque del pago, que sigue vigente con su importe
 // reducido, haya alcanzado o no a esta compra (DEV-150). El anulado solo puede ser un cheque propio.
 // Lleva el ícono de alerta para distinguirla de "Pago anulado".

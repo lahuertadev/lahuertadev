@@ -155,8 +155,26 @@ test('un pago de varias compras lista cada una con lo aplicado y lo que queda a 
   expect(screen.getByRole('button', { name: 'N° 00000012' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'N° 00000013' })).toBeInTheDocument();
   expect(screen.getAllByText('Aplicado en este pago')).toHaveLength(2);
-  expect(screen.getByText('Lo que no se aplicó a ninguna compra')).toBeInTheDocument();
+  expect(screen.getByText('Lo que no se aplica a ninguna compra vigente')).toBeInTheDocument();
   expect(screen.getByText('$20.000,00')).toBeInTheDocument();
+});
+
+test('una compra anulada se muestra tachada con la etiqueta "Compra anulada" y su parte a cuenta', async () => {
+  axios.get.mockResolvedValue({ data: {
+    ...ON_ACCOUNT_PAYMENT,
+    compras: [
+      { id: 12, fecha: '2026-10-01', importe: '100000.00', importe_aplicado: '100000.00', estado_compra: 'ANULADA' },
+      { id: 13, fecha: '2026-10-05', importe: '50000.00', importe_aplicado: '50000.00', estado_compra: 'VIGENTE' },
+    ],
+    importe_a_cuenta: '100000.00',
+  } });
+  renderDetail();
+
+  expect(await screen.findByText('Compra anulada')).toBeInTheDocument();
+  // El número sigue siendo el link al detalle de la compra, sin tachar.
+  expect(screen.getByRole('button', { name: 'N° 00000012' })).not.toHaveClass('line-through');
+  expect(screen.getByText('Quedó a cuenta')).toBeInTheDocument();
+  expect(screen.getAllByText('$100.000,00').some((node) => node.classList.contains('line-through'))).toBe(true);
 });
 
 test('un pago con un cheque rechazado lo avisa', async () => {
@@ -203,4 +221,31 @@ test('un pago anulado sigue mostrando sus cheques: los liberados como "Liberado"
   expect(await screen.findByText('Cheques (2)')).toBeInTheDocument();
   expect(screen.getByText('Liberado')).toBeInTheDocument();
   expect(screen.getByText('Rechazado')).toBeInTheDocument();
+});
+
+describe('cuenta corriente del proveedor', () => {
+  test('muestra el pago y el cheque rechazado con el saldo antes y después', async () => {
+    axios.get.mockResolvedValue({
+      data: {
+        ...ON_ACCOUNT_PAYMENT,
+        account_movements: [
+          { id: 1, fecha: '2026-10-29', tipo: 'PAGO', descripcion: 'Pago', importe: '-150000.00', saldo_anterior: '500000.00', saldo_posterior: '350000.00', numero_cheque: null },
+          { id: 2, fecha: '2026-11-10', tipo: 'CHEQUE_CLIENTE_RECHAZADO', descripcion: 'Cheque de cliente rechazado', importe: '150000.00', saldo_anterior: '350000.00', saldo_posterior: '500000.00', numero_cheque: '4521' },
+        ],
+      },
+    });
+    renderDetail();
+
+    expect(await screen.findByRole('heading', { name: 'Cuenta corriente del proveedor' })).toBeInTheDocument();
+    expect(screen.getByText('-$150.000,00')).toBeInTheDocument();
+    expect(screen.getByText('10-11-2026 · Cheque N° 4521')).toBeInTheDocument();
+  });
+
+  test('un pago sin movimientos registrados no muestra la sección', async () => {
+    axios.get.mockResolvedValue({ data: { ...ON_ACCOUNT_PAYMENT, account_movements: [] } });
+    renderDetail();
+
+    await screen.findByText('A cuenta');
+    expect(screen.queryByRole('heading', { name: 'Cuenta corriente del proveedor' })).toBeNull();
+  });
 });

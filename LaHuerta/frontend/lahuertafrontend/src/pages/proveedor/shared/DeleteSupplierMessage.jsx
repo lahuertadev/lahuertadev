@@ -1,17 +1,14 @@
 import React from 'react';
 import ContactsOutlinedIcon from '@mui/icons-material/ContactsOutlined';
-import ShoppingCartOutlinedIcon from '@mui/icons-material/ShoppingCartOutlined';
-import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
 import DeleteMessage from '../../../components/DeleteMessage';
 
 const iconSx = { fontSize: 16 };
 
-// Qué se borra al eliminar un proveedor: lo que depende de él se elimina en cascada. Lo usan el listado y el detalle.
+// Qué pasa al eliminar un proveedor y cuándo no se puede. Lo usan el listado y el detalle.
 export const DELETE_SUPPLIER_EFFECTS = [
   { icon: <ContactsOutlinedIcon sx={iconSx} />, text: 'Se eliminan sus contactos.' },
-  { icon: <ShoppingCartOutlinedIcon sx={iconSx} />, text: 'Se eliminan sus compras y los pagos que le hiciste.' },
-  { icon: <Inventory2OutlinedIcon sx={iconSx} />, text: 'Se eliminan los movimientos de vacíos registrados con él.' },
 ];
+export const DELETE_SUPPLIER_NOTE = 'No se puede eliminar si tiene compras, pagos o movimientos de vacíos.';
 
 const DeleteSupplierMessage = ({ name, stall }) => (
   <DeleteMessage
@@ -21,6 +18,7 @@ const DeleteSupplierMessage = ({ name, stall }) => (
       </>
     )}
     effects={DELETE_SUPPLIER_EFFECTS}
+    note={DELETE_SUPPLIER_NOTE}
   />
 );
 

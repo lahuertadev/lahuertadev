@@ -37,4 +37,5 @@ class MarketSerializer(serializers.ModelSerializer):
     '''
     class Meta:
         model = Mercado
-        fields = ['id', 'descripcion']
+        fields = ['id', 'descripcion', 'is_system']
+        read_only_fields = ['is_system']

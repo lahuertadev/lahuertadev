@@ -10,7 +10,7 @@ class PagoCompra(models.Model):
     Pago a un proveedor. Se aplica a una compra, a varias o a ninguna: lo que no se aplica
     a ninguna compra queda a cuenta del saldo del proveedor.
     '''
-    proveedor = models.ForeignKey(Proveedor, on_delete=models.CASCADE)
+    proveedor = models.ForeignKey(Proveedor, on_delete=models.PROTECT)
     importe_abonado = models.DecimalField(max_digits=10, decimal_places=2)
     estado_pago = models.CharField(max_length=8, choices=PaymentState.choices, default=PaymentState.VIGENTE)
     fecha_anulacion = models.DateField(null=True, blank=True)
@@ -27,7 +27,8 @@ class ImputacionPago(models.Model):
     Imputación de un pago a proveedor a una compra: cuánto del pago cubre esa compra.
     Lo que el pago no imputa a ninguna compra queda a cuenta y no tiene fila acá: es
     importe_abonado menos la suma de sus imputaciones.
-    Si se elimina la compra, el pago se conserva y lo imputado pasa a quedar a cuenta.
+    Si se anula la compra, la imputación se conserva como registro y lo imputado pasa a
+    quedar a cuenta (ver current_purchase_applications en service.py).
     '''
     pago_compra = models.ForeignKey(PagoCompra, on_delete=models.CASCADE, related_name='purchase_applications')
     compra = models.ForeignKey(Compra, on_delete=models.CASCADE, related_name='payment_applications')

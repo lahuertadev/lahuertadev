@@ -80,6 +80,9 @@ const chooseSupplier = async () => {
   await waitFor(() => expect(tour('payment-type')).not.toBeNull());
 };
 
+// Valor de un campo de solo lectura (ReadonlyField), buscado por su label.
+const balanceValue = (label) => screen.getByText(label).parentElement.nextSibling.textContent;
+
 const fillCashPayment = async (amount = '1000') => {
   await screen.findByRole('option', { name: 'Efectivo' });
   fireEvent.change(field('payment-type'), { target: { value: '1' } });
@@ -102,7 +105,7 @@ describe('proveedor', () => {
     renderForm();
     await chooseSupplier();
 
-    expect(await screen.findByText('Saldo en cuenta corriente')).toBeInTheDocument();
+    expect(await screen.findByText('Saldo actual')).toBeInTheDocument();
     await waitFor(() => expect(buyCheckbox(12)).toBeInTheDocument());
     const rows = within(tour('payment-buys')).getAllByRole('checkbox').map((box) => box.getAttribute('aria-label'));
     expect(rows).toEqual(['Compra N° 00000012', 'Compra N° 00000013']);
@@ -116,6 +119,22 @@ describe('proveedor', () => {
     await chooseSupplier();
 
     expect(await screen.findByText(/no tiene compras pendientes/)).toBeInTheDocument();
+  });
+});
+
+describe('saldo del proveedor', () => {
+  test('muestra el saldo actual y el que queda después del pago, que baja con el importe', async () => {
+    renderForm();
+    await chooseSupplier();
+    await screen.findByText('Saldo después del pago');
+
+    expect(balanceValue('Saldo actual')).toBe('$250.000,00');
+    expect(balanceValue('Saldo después del pago')).toBe('$250.000,00');
+
+    await fillCashPayment('100000');
+
+    await waitFor(() => expect(balanceValue('Saldo después del pago')).toBe('$150.000,00'));
+    expect(balanceValue('Saldo actual')).toBe('$250.000,00');
   });
 });
 

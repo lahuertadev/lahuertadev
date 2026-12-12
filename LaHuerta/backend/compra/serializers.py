@@ -1,3 +1,4 @@
+from decimal import Decimal
 from rest_framework import serializers
 from .models import Compra
 from .service import BuyService
@@ -6,7 +7,8 @@ from proveedor.serializers import SupplierSerializer
 from compra_producto.serializers import BuyItemResponseSerializer, BuyItemCreateSerializer
 from cheque_propio.models import OwnCheck
 from estado_cheque.constants import RECHAZADO
-from .constants import LIST_STATUS_CHOICES
+from pago_compra.constants import PaymentState
+from .constants import CANCEL_REASON_MAX_LENGTH, LIST_STATUS_CHOICES
 
 
 def validate_unique_products(items):
@@ -30,14 +32,27 @@ def validate_unique_products(items):
         )
 
 
+def validate_amount_or_items(amount, items):
+    '''
+    Una compra se carga con el importe total o con el detalle de productos, no con los dos:
+    con productos el importe se calcula.
+    '''
+    if amount is not None and items:
+        raise serializers.ValidationError(
+            'Cargá el importe de la compra o el detalle de productos, no los dos: '
+            'con productos el importe se calcula.'
+        )
+
+
 class BuyResponseSerializer(serializers.ModelSerializer):
     '''
-    DTO de lectura: compra con proveedor, ítems y estado de pago.
+    DTO de lectura: compra con proveedor, ítems, estado de pago y anulación.
     '''
     proveedor = SupplierSerializer()
     items = BuyItemResponseSerializer(many=True, source='compraproducto_set')
     payment_status = serializers.SerializerMethodField()
     outstanding_balance = serializers.SerializerMethodField()
+    current_payments = serializers.SerializerMethodField()
 
     def get_payment_status(self, obj):
         return BuyService.calculate_payment_status(obj)
@@ -45,9 +60,25 @@ class BuyResponseSerializer(serializers.ModelSerializer):
     def get_outstanding_balance(self, obj):
         return BuyService.calculate_outstanding_balance(obj)
 
+    def get_current_payments(self, obj):
+        applications = sorted(
+            (
+                application for application in obj.payment_applications.all()
+                if application.pago_compra.estado_pago == PaymentState.VIGENTE
+            ),
+            key=lambda application: application.pago_compra.id,
+        )
+        return [
+            {'id': application.pago_compra.id, 'importe_aplicado': application.importe}
+            for application in applications
+        ]
+
     class Meta:
         model = Compra
-        fields = ['id', 'fecha', 'importe', 'senia', 'proveedor', 'items', 'payment_status', 'outstanding_balance']
+        fields = [
+            'id', 'fecha', 'importe', 'senia', 'proveedor', 'items', 'payment_status', 'outstanding_balance',
+            'estado_compra', 'fecha_anulacion', 'motivo_anulacion', 'current_payments',
+        ]
 
 
 class BuyDetailResponseSerializer(BuyResponseSerializer):
@@ -89,20 +120,26 @@ class BuyDetailResponseSerializer(BuyResponseSerializer):
 
 class BuyCreateSerializer(serializers.Serializer):
     '''
-    DTO para crear una compra (POST).
-    El importe se calcula automáticamente: Σ(cantidad_producto × precio_bulto) - senia.
+    DTO para crear una compra (POST): con el importe total o con el detalle de productos.
+    Con productos el importe se calcula: Σ(cantidad_producto × precio_bulto).
     '''
     proveedor = serializers.PrimaryKeyRelatedField(queryset=Proveedor.objects.all())
     fecha = serializers.DateField()
+    importe = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=Decimal('0.01'), required=False)
     senia = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=0, required=False, default=0)
-    items = BuyItemCreateSerializer(many=True)
+    items = BuyItemCreateSerializer(many=True, required=False, default=list)
 
     def validate_items(self, items):
-        if not items:
-            raise serializers.ValidationError('La compra debe tener al menos un producto.')
-
         validate_unique_products(items)
         return items
+
+    def validate(self, attrs):
+        amount = attrs.get('importe')
+        items = attrs.get('items')
+        validate_amount_or_items(amount, items)
+        if amount is None and not items:
+            raise serializers.ValidationError('Cargá el importe de la compra o el detalle de productos.')
+        return attrs
 
 
 class BuyBulkCreateSerializer(serializers.Serializer):
@@ -129,18 +166,32 @@ class BuyUpdateSerializer(serializers.Serializer):
     '''
     DTO para editar una compra (PUT / PATCH).
     Si se envían ítems se reemplazan completamente y se recalcula el importe.
+    Si se envía el importe (sin ítems), la compra pasa a ser solo por el total y se le quita el detalle.
     '''
     proveedor = serializers.PrimaryKeyRelatedField(queryset=Proveedor.objects.all(), required=False)
     fecha = serializers.DateField(required=False)
+    importe = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=Decimal('0.01'), required=False)
     senia = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=0, required=False)
     items = BuyItemCreateSerializer(many=True, required=False)
 
     def validate_items(self, items):
-        if items is not None and len(items) == 0:
-            raise serializers.ValidationError('La compra debe tener al menos un producto.')
-
         validate_unique_products(items)
         return items
+
+    def validate(self, attrs):
+        amount = attrs.get('importe')
+        items = attrs.get('items')
+        validate_amount_or_items(amount, items)
+        if items is not None and not items and amount is None:
+            raise serializers.ValidationError(
+                {'items': 'La compra debe tener al menos un producto, o cargá el importe sin detalle.'}
+            )
+        return attrs
+
+
+class BuyCancelSerializer(serializers.Serializer):
+    '''DTO para anular una compra'''
+    motivo = serializers.CharField(max_length=CANCEL_REASON_MAX_LENGTH)
 
 
 class BuyQueryParamsSerializer(serializers.Serializer):

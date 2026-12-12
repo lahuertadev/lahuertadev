@@ -10,12 +10,13 @@ import { TUTORIAL_EVENTS } from '../../../constants/tutorials';
 import { emitTutorialEvent } from '../../../utils/tutorial';
 import Toast from '../../../components/Toast';
 import SupplierAutocomplete from '../../../components/SupplierAutocomplete';
-import ReadonlyField from '../../../components/ReadonlyField';
+import BalancePreview from '../../proveedor/shared/BalancePreview';
 import { useToast } from '../../../context/ToastContext';
 import BasicDatePicker from '../../../components/DatePicker';
 import AmountInput from '../../../components/AmountInput';
-import BackButton from '../../../components/BackButton';
+import PageHeader from '../../../components/PageHeader';
 import FormActions from '../../../components/FormActions';
+import { HOME, PROVEEDORES } from '../../../constants/breadcrumbs';
 import RequiredMark from '../../../components/RequiredMark';
 import { formatCurrency } from '../../../utils/currency';
 import ShoppingCartIcon from '@mui/icons-material/ShoppingCartOutlined';
@@ -259,17 +260,16 @@ const PurchasePaymentForm = () => {
               responsive
             />
 
-            {/* Breadcrumbs + Volver */}
-            <div className="flex items-center justify-between gap-4 pb-4 border-b border-border-subtle">
-              <nav className="flex items-center flex-wrap gap-2 text-sm font-medium text-on-surface-muted">
-                <span className="whitespace-nowrap hover:text-accent cursor-pointer transition-colors" onClick={() => navigate('/')}>Inicio</span>
-                <span className="text-xs">›</span>
-                <span className="whitespace-nowrap hover:text-accent cursor-pointer transition-colors" onClick={() => navigate('/purchase-payment')}>Pagos de Compras</span>
-                <span className="text-xs">›</span>
-                <span className="whitespace-nowrap text-on-surface font-semibold">Nuevo pago</span>
-              </nav>
-              <BackButton onClick={() => navigate('/purchase-payment')} className="shrink-0 px-5 py-2.5 text-sm" />
-            </div>
+            {/* Breadcrumbs + Volver (en mobile, Volver va abajo, en FormActions) */}
+            <PageHeader
+              breadcrumbs={[
+                { label: HOME.label, path: HOME.path },
+                { label: PROVEEDORES.label, path: PROVEEDORES.path },
+                { label: 'Pagos de Compras', path: '/purchase-payment' },
+                { label: 'Nuevo pago' },
+              ]}
+              onBack={() => navigate('/purchase-payment')}
+            />
 
             {/* 1. Proveedor y su saldo */}
             <SectionCard icon={<LocalShippingIcon sx={{ fontSize: 20 }} />} title="Proveedor" cols={2}>
@@ -286,11 +286,10 @@ const PurchasePaymentForm = () => {
                 <FieldError error={errors.supplier} touched={touched.supplier} />
               </div>
               {selectedSupplier && (
-                <ReadonlyField
-                  label="Saldo en cuenta corriente"
-                  value={formatCurrency(selectedSupplier.cuenta_corriente)}
-                  highlight
-                  helpText="Lo que La Huerta le debe hoy al proveedor, incluido su saldo inicial. El pago se descuenta de este saldo."
+                <BalancePreview
+                  current={selectedSupplier.cuenta_corriente}
+                  change={-(parseFloat(paymentAmount) || 0)}
+                  afterLabel="Saldo después del pago"
                 />
               )}
             </SectionCard>
@@ -403,6 +402,7 @@ const PurchasePaymentForm = () => {
               confirmLabel={<><PaymentsOutlinedIcon sx={{ fontSize: 18 }} /> Registrar pago</>}
               confirmType="submit"
               confirmDisabled={!paymentComplete}
+              onBack={() => navigate('/purchase-payment')}
             />
           </Form>
         );

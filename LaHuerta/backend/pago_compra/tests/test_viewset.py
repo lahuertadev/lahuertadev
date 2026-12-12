@@ -17,6 +17,7 @@ from pago_compra.exceptions import (
     PaymentExceedsBalanceException,
     PaymentEditBlockedException,
     PaymentApplicationsExceedAmountException,
+    PaymentCancelledPurchaseException,
 )
 from cheque.exceptions import CheckNotFoundException, CheckAlreadyEndorsedException, CheckInvalidStateException
 from core.tests.factories import make_payment_type, make_purchase, make_purchase_payment, make_supplier
@@ -395,8 +396,8 @@ def test_retrieve_pago_de_varias_compras_las_ordena_y_calcula_lo_que_queda_a_cue
     response = vs.retrieve(Request(factory.get(f'/purchase-payment/{payment.id}/'), parsers=[JSONParser()]), pk=payment.id)
 
     assert response.data['compras'] == [
-        {'id': older.id, 'fecha': datetime.date(2026, 1, 5), 'importe': Decimal('800.00'), 'importe_aplicado': Decimal('800.00')},
-        {'id': newer.id, 'fecha': datetime.date(2026, 2, 5), 'importe': Decimal('900.00'), 'importe_aplicado': Decimal('900.00')},
+        {'id': older.id, 'fecha': datetime.date(2026, 1, 5), 'importe': Decimal('800.00'), 'importe_aplicado': Decimal('800.00'), 'estado_compra': 'VIGENTE'},
+        {'id': newer.id, 'fecha': datetime.date(2026, 2, 5), 'importe': Decimal('900.00'), 'importe_aplicado': Decimal('900.00'), 'estado_compra': 'VIGENTE'},
     ]
     assert response.data['importe_a_cuenta'] == Decimal('300.00')
 
@@ -427,6 +428,7 @@ def test_list_filtra_por_proveedor(factory, db_setup):
     (OwnCheckNotAvailableException, 'El cheque N° 885 ya se usó en el pago N° 00000120.'),
     (OwnCheckNotAvailableException, 'El cheque N° 885 está anulado: solo se pueden usar cheques emitidos.'),
     (PaymentApplicationsExceedAmountException, 'Lo aplicado a las compras (2000.00) supera el importe del pago (1500.00).'),
+    (PaymentCancelledPurchaseException, 'La compra N° 00000001 está anulada: no se le puede aplicar el pago.'),
 ])
 def test_create_reglas_de_proveedor_retornan_400(factory, db_setup, exception, message):
     class ServiceRaises:
@@ -552,6 +554,7 @@ def test_update_not_found(factory):
     (PaymentApplicationsExceedAmountException, 'Lo aplicado a las compras (9999.00) supera el importe del pago (100.00).'),
     (PaymentSupplierMismatchException, 'La compra N° 00000001 no corresponde al proveedor del pago.'),
     (PaymentEditBlockedException, 'No se puede cambiar el importe de un pago con cheques: sale de los cheques.'),
+    (PaymentCancelledPurchaseException, 'La compra N° 00000001 está anulada: no se le puede aplicar el pago.'),
 ])
 def test_update_reglas_de_negocio_retornan_400(factory, exception, message):
     class ServiceRaises:
@@ -706,7 +709,7 @@ def test_create_con_cheques_emitidos_usa_cada_cheque_entero(factory, db_setup):
     second = make_own_check(importe=Decimal('2000.00'))
     service = PurchasePaymentService(
         payment_repository=PurchasePaymentRepository(), check_repository=Mock(), check_service=Mock(),
-        supplier_repository=Mock(), own_check_repository=OwnCheckRepository(),
+        account_service=Mock(), own_check_repository=OwnCheckRepository(),
     )
     vs = PurchasePaymentViewSet(repository=PurchasePaymentRepository(), service=service)
     payload = _check_payload(db_setup, make_payment_type(descripcion='Cheque Propio'), own_check_ids=[first.id, second.id])
@@ -767,7 +770,7 @@ def test_create_pago_de_varias_compras_actualiza_el_estado_de_cada_una(factory, 
     from pago_compra.service import PurchasePaymentService
     from compra.repositories import BuyRepository
     from compra.service import BuyService
-    from proveedor.repositories import SupplierRepository
+    from proveedor.factory import build_supplier_account_service
 
     supplier = db_setup['proveedor']
     supplier.cuenta_corriente = Decimal('3000.00')
@@ -776,7 +779,7 @@ def test_create_pago_de_varias_compras_actualiza_el_estado_de_cada_una(factory, 
     newer = make_purchase(fecha='2026-02-05', importe=Decimal('2000.00'), proveedor=supplier)
     service = PurchasePaymentService(
         payment_repository=PurchasePaymentRepository(), check_repository=Mock(), check_service=Mock(),
-        supplier_repository=SupplierRepository(),
+        account_service=build_supplier_account_service(),
     )
     vs = PurchasePaymentViewSet(repository=PurchasePaymentRepository(), service=service)
     payload = _on_account_payload(db_setup, importe_abonado='2000.00', compras=[
@@ -801,7 +804,7 @@ def test_create_aplicado_mayor_al_saldo_de_la_compra_retorna_400(factory, db_set
 
     service = PurchasePaymentService(
         payment_repository=PurchasePaymentRepository(), check_repository=Mock(), check_service=Mock(),
-        supplier_repository=Mock(),
+        account_service=Mock(),
     )
     vs = PurchasePaymentViewSet(repository=PurchasePaymentRepository(), service=service)
     payload = _on_account_payload(db_setup, importe_abonado='20000.00', compras=[
@@ -906,3 +909,103 @@ def test_pago_anulado_muestra_sus_cheques_propios_liberados_salvo_los_caidos(own
     data = PurchasePaymentResponseSerializer(PurchasePaymentRepository().get_by_id(payment.id)).data
 
     assert [(c['numero'], c['estado']) for c in data['cheques_propios']] == [(885, shown)]
+
+
+# ── MOVIMIENTOS DE CUENTA CORRIENTE EN EL DETALLE ────────────────────────────
+
+def _authenticated(request):
+    force_authenticate(request, user=Mock(is_authenticated=True))
+    return request
+
+
+def _create_payment(factory, payload):
+    view = PurchasePaymentViewSet.as_view({'post': 'create'})
+    return view(_authenticated(factory.post('/purchase-payment/', payload, format='json')))
+
+
+def _cancel_payment(factory, payment_id):
+    view = PurchasePaymentViewSet.as_view({'post': 'cancel'})
+    return view(_authenticated(factory.post(f'/purchase-payment/{payment_id}/cancel/')), pk=payment_id)
+
+
+def _payment_movements(factory, payment_id):
+    view = PurchasePaymentViewSet.as_view({'get': 'retrieve'})
+    response = view(_authenticated(factory.get(f'/purchase-payment/{payment_id}/')), pk=payment_id)
+    return [
+        (m['tipo'], m['saldo_anterior'], m['importe'], m['saldo_posterior'], m['numero_cheque'])
+        for m in response.data['account_movements']
+    ]
+
+
+def _reject_check(factory, check_id):
+    from cheque.views import CheckViewSet
+    view = CheckViewSet.as_view({'post': 'reject'})
+    return view(_authenticated(factory.post(f'/check/{check_id}/reject/')), pk=check_id)
+
+
+@pytest.fixture
+def check_setup(db_setup):
+    from core.tests.factories import make_check, make_check_state
+    from estado_cheque import constants as check_status
+
+    in_portfolio = make_check_state(descripcion=check_status.EN_CARTERA)
+    make_check_state(descripcion=check_status.ENDOSADO)
+    make_check_state(descripcion=check_status.RECHAZADO)
+    supplier = db_setup['proveedor']
+    supplier.cuenta_corriente = Decimal('3650000.00')
+    supplier.save()
+    return {
+        'supplier': supplier,
+        'check_payment_type': make_payment_type(descripcion='Cheque'),
+        'first': make_check(numero=111, importe=Decimal('400000.00'), estado=in_portfolio),
+        'second': make_check(numero=222, importe=Decimal('250000.00'), estado=in_portfolio),
+    }
+
+
+def _check_payment_payload(check_setup, *checks):
+    return {
+        'proveedor': check_setup['supplier'].id,
+        'tipo_pago': check_setup['check_payment_type'].id,
+        'fecha_pago': '2026-12-01',
+        'cheque_ids': [check.id for check in checks],
+    }
+
+
+@pytest.mark.django_db
+def test_detalle_muestra_el_pago_y_el_rechazo_de_cada_cheque(factory, check_setup):
+    created = _create_payment(factory, _check_payment_payload(check_setup, check_setup['first'], check_setup['second']))
+    assert created.status_code == 201
+
+    assert _reject_check(factory, check_setup['first'].id).status_code == 200
+    assert _reject_check(factory, check_setup['second'].id).status_code == 200
+
+    assert _payment_movements(factory, created.data['id']) == [
+        ('PAGO', '3650000.00', '-650000.00', '3000000.00', None),
+        ('CHEQUE_CLIENTE_RECHAZADO', '3000000.00', '400000.00', '3400000.00', 111),
+        ('CHEQUE_CLIENTE_RECHAZADO', '3400000.00', '250000.00', '3650000.00', 222),
+    ]
+
+
+@pytest.mark.django_db
+def test_detalle_de_un_pago_anulado_no_muestra_lo_que_pasa_con_el_cheque_en_otro_pago(factory, check_setup):
+    first_payment = _create_payment(factory, _check_payment_payload(check_setup, check_setup['first']))
+    _cancel_payment(factory, first_payment.data['id'])
+    # El cheque volvió a cartera: se usa en otro pago y ahí lo rechazan.
+    second_payment = _create_payment(factory, _check_payment_payload(check_setup, check_setup['first']))
+    _reject_check(factory, check_setup['first'].id)
+
+    assert _payment_movements(factory, first_payment.data['id']) == [
+        ('PAGO', '3650000.00', '-400000.00', '3250000.00', None),
+        ('ANULACION_PAGO', '3250000.00', '400000.00', '3650000.00', None),
+    ]
+    assert _payment_movements(factory, second_payment.data['id']) == [
+        ('PAGO', '3650000.00', '-400000.00', '3250000.00', None),
+        ('CHEQUE_CLIENTE_RECHAZADO', '3250000.00', '400000.00', '3650000.00', 111),
+    ]
+
+
+@pytest.mark.django_db
+def test_detalle_de_un_pago_cargado_sin_movimientos_registrados_no_tiene_movimientos(factory, db_setup):
+    payment = make_purchase_payment(compra=db_setup['compra'])
+
+    assert _payment_movements(factory, payment.id) == []

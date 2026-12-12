@@ -17,27 +17,8 @@ import DeleteMessage from '../../../components/DeleteMessage';
 import PageHeader from '../../../components/PageHeader';
 import DeleteButton from '../../../components/DeleteButton';
 import EditButton from '../../../components/EditButton';
+import DetailSection, { DetailField, detailLabelCls } from '../../../components/DetailSection';
 
-const labelCls = 'block text-[0.6875rem] font-bold text-on-surface-muted uppercase tracking-wider mb-1.5';
-
-const SectionCard = ({ icon, title, children, cols = 3 }) => (
-  <section className="space-y-3">
-    <div className="flex items-center gap-2 px-1">
-      <span className="text-blue-lahuerta">{icon}</span>
-      <h2 className="text-base font-semibold text-on-surface">{title}</h2>
-    </div>
-    <div className={`bg-surface-card p-6 rounded-xl shadow-sm border border-border-subtle grid grid-cols-1 md:grid-cols-${cols} gap-6`}>
-      {children}
-    </div>
-  </section>
-);
-
-const Field = ({ label, value }) => (
-  <div className="flex flex-col gap-1">
-    <span className={labelCls}>{label}</span>
-    <span className="text-sm text-on-surface">{value || '—'}</span>
-  </div>
-);
 
 const EmptyMovementDetail = () => {
   const { id } = useParams();
@@ -104,22 +85,22 @@ const EmptyMovementDetail = () => {
       />
 
       {/* 1. Datos del movimiento */}
-      <SectionCard icon={<BusinessIcon sx={{ fontSize: 20 }} />} title="Datos del movimiento">
-        <Field label="Proveedor" value={supplierName} />
-        <Field label="Fecha" value={formatDate(movement.fecha)} />
+      <DetailSection icon={<BusinessIcon sx={{ fontSize: 20 }} />} title="Datos del movimiento">
+        <DetailField label="Proveedor" value={supplierName} />
+        <DetailField label="Fecha" value={formatDate(movement.fecha)} />
         <div className="flex flex-col gap-1">
-          <span className={labelCls}>Tipo</span>
+          <span className={detailLabelCls}>Tipo</span>
           <MovementTypeBadge type={movement.tipo} />
         </div>
-        <Field label="N° de comprobante" value={movement.nro_comprobante} />
+        <DetailField label="N° de comprobante" value={movement.nro_comprobante} />
         <div className="flex flex-col gap-1">
-          <span className={labelCls}>Importe</span>
+          <span className={detailLabelCls}>Importe</span>
           <span className="text-sm font-semibold text-on-surface">{formatCurrency(movement.importe)}</span>
         </div>
-      </SectionCard>
+      </DetailSection>
 
       {/* 2. Vacíos */}
-      <SectionCard icon={<Inventory2Icon sx={{ fontSize: 20 }} />} title="Vacíos" cols={1}>
+      <DetailSection icon={<Inventory2Icon sx={{ fontSize: 20 }} />} title="Vacíos" cols={1}>
         <div className="space-y-3">
           {movement.contenedores.map((line) => (
             <div key={line.id} className="flex items-center justify-between py-2 border-b border-border-subtle last:border-0">
@@ -137,7 +118,7 @@ const EmptyMovementDetail = () => {
             <span className="text-base font-bold text-on-surface">{formatCurrency(movement.importe)}</span>
           </div>
         </div>
-      </SectionCard>
+      </DetailSection>
 
       {/* Acciones. En desktop: solo Editar (Volver va arriba; Eliminar está en la columna Acción del
           listado). En mobile el listado no tiene esa columna, así que acá van Eliminar, Editar y Volver. */}

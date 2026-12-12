@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import axios from 'axios';
 import ClientForm from './ClientForm';
@@ -17,10 +17,21 @@ beforeAll(() => {
   window.matchMedia = (query) => ({ matches: false, media: query, addEventListener: jest.fn(), removeEventListener: jest.fn() });
 });
 
-const district = (id, nombre, cityId, cityName) => ({
-  id,
-  nombre,
-  municipio: { id: cityId, nombre: cityName, provincia: { id: '06', nombre: 'Buenos Aires' } },
+const address = (overrides = {}) => ({
+  id: 1,
+  calle: 'Mitre',
+  numero: '100',
+  piso_depto: null,
+  referencia: null,
+  localidad: 'Ramos Mejía',
+  partido: 'La Matanza',
+  provincia: 'Buenos Aires',
+  codigo_postal: null,
+  direccion_formateada: 'Mitre 100, Ramos Mejía, La Matanza, Buenos Aires',
+  place_id: null,
+  latitud: null,
+  longitud: null,
+  ...overrides,
 });
 
 const client = (overrides = {}) => ({
@@ -28,29 +39,20 @@ const client = (overrides = {}) => ({
   cuit: '20123456789',
   razon_social: 'Cliente Test S.A.',
   nombre_fantasia: null,
-  localidad: district('0642701009', 'CABA', '064270', 'CABA'),
-  domicilio: 'Mitre 100',
+  direccion: address(),
   condicion_IVA: { id: 1, descripcion: 'RI' },
   lista_precios: null,
   contactos: [{ id: 1, numero: '1122334455', descripcion: null, email: null }],
   fecha_inicio_ventas: '2024-01-01',
   estado: true,
   cuenta_corriente: '0.00',
-  localidad_entrega: null,
-  domicilio_entrega: null,
+  direccion_entrega: null,
   ...overrides,
 });
 
 const mockGet = (clientData) => {
   axios.get.mockImplementation((url) => {
     if (url === `${clientUrl}7/`) return Promise.resolve({ data: clientData });
-    if (url.includes('georef/api/provincias')) return Promise.resolve({ data: { provincias: [{ id: '06', nombre: 'Buenos Aires' }] } });
-    if (url.includes('georef/api/municipios')) {
-      return Promise.resolve({ data: { municipios: [{ id: '064270', nombre: 'CABA' }, { id: '064271', nombre: 'Palermo Municipio' }] } });
-    }
-    if (url.includes('georef/api/localidades')) {
-      return Promise.resolve({ data: { localidades: [{ id: '0642701009', nombre: 'CABA' }, { id: '0642701010', nombre: 'Palermo' }] } });
-    }
     return Promise.resolve({ data: [] });
   });
 };
@@ -69,6 +71,8 @@ const renderForm = (path = '/client/create') =>
 const tour = (name) => document.querySelector(`[data-tour="${name}"]`);
 const deliverySwitch = () => screen.getByLabelText('¿Se entrega en otra dirección?');
 const saveButton = () => screen.getByRole('button', { name: 'Guardar cambios' });
+// Campos de una dirección (sin API key de Google, en los tests la dirección se carga a mano).
+const addressInput = (tourName, label) => within(tour(tourName)).getByLabelText(label);
 
 afterEach(() => jest.clearAllMocks());
 
@@ -79,43 +83,39 @@ test('la sección Dirección agrupa la de facturación y la de entrega arranca e
   expect(await screen.findByRole('heading', { level: 3, name: 'Facturación' })).toBeInTheDocument();
   expect(screen.getByRole('heading', { level: 2, name: 'Dirección' })).toBeInTheDocument();
   expect(deliverySwitch()).not.toBeChecked();
-  expect(tour('client-delivery-province')).toBeNull();
+  expect(tour('client-address')).not.toBeNull();
   expect(tour('client-delivery-address')).toBeNull();
 });
 
-test('con Sí aparecen Provincia, Municipio, Localidad y Dirección de entrega; con No se ocultan', async () => {
+test('con Sí aparece la dirección de entrega; con No se oculta', async () => {
   mockGet(client());
   renderForm();
   await screen.findByRole('heading', { level: 3, name: 'Facturación' });
 
   fireEvent.click(deliverySwitch());
-  ['province', 'city', 'district', 'address'].forEach((field) => {
-    expect(tour(`client-delivery-${field}`)).not.toBeNull();
-  });
+  expect(tour('client-delivery-address')).not.toBeNull();
+  expect(screen.getByRole('heading', { level: 3, name: 'Entrega' })).toBeInTheDocument();
 
   fireEvent.click(deliverySwitch());
-  expect(tour('client-delivery-province')).toBeNull();
+  expect(tour('client-delivery-address')).toBeNull();
 });
 
-test('al editar, el interruptor refleja la dirección de entrega cargada', async () => {
+test('al editar, carga las dos direcciones del cliente', async () => {
   mockGet(client({
-    localidad_entrega: district('0642701010', 'Palermo', '064271', 'Palermo Municipio'),
-    domicilio_entrega: 'Thames 500',
+    direccion_entrega: address({ id: 2, calle: 'Thames', numero: '500', piso_depto: 'Local 2', localidad: 'Palermo', partido: null }),
   }));
   renderForm('/client/edit/7');
 
   await waitFor(() => expect(deliverySwitch()).toBeChecked());
-  expect(tour('client-delivery-address').querySelector('input')).toHaveValue('Thames 500');
-  await waitFor(() => expect(tour('client-delivery-district').querySelector('select')).toHaveValue('0642701010'));
-  // La cascada de entrega es independiente de la de facturación.
-  expect(tour('client-district').querySelector('select')).toHaveValue('0642701009');
+  expect(addressInput('client-address', /^Dirección/)).toHaveValue('Mitre 100');
+  expect(addressInput('client-address', /^Localidad/)).toHaveValue('Ramos Mejía');
+  expect(addressInput('client-delivery-address', /^Dirección de entrega/)).toHaveValue('Thames 500');
+  expect(addressInput('client-delivery-address', 'Piso o depto')).toHaveValue('Local 2');
+  expect(addressInput('client-delivery-address', /^Localidad/)).toHaveValue('Palermo');
 });
 
 test('al pasar el interruptor a No y guardar, manda la dirección de entrega en null', async () => {
-  mockGet(client({
-    localidad_entrega: district('0642701010', 'Palermo', '064271', 'Palermo Municipio'),
-    domicilio_entrega: 'Thames 500',
-  }));
+  mockGet(client({ direccion_entrega: address({ id: 2, calle: 'Thames', numero: '500', localidad: 'Palermo' }) }));
   axios.put.mockResolvedValue({ data: { id: 7 } });
   renderForm('/client/edit/7');
   await waitFor(() => expect(deliverySwitch()).toBeChecked());
@@ -125,34 +125,86 @@ test('al pasar el interruptor a No y guardar, manda la dirección de entrega en 
 
   await waitFor(() => expect(axios.put).toHaveBeenCalled());
   const payload = axios.put.mock.calls[0][1];
-  expect(payload.localidad_entrega).toBeNull();
-  expect(payload.domicilio_entrega).toBeNull();
-  expect(payload.localidad.id).toBe('0642701009');
+  expect(payload.direccion_entrega).toBeNull();
+  expect(payload.direccion).toMatchObject({ calle: 'Mitre', numero: '100', localidad: 'Ramos Mejía', provincia: 'Buenos Aires' });
 });
 
-test('con Sí, guarda la localidad de entrega completa (con municipio y provincia) y su dirección', async () => {
+test('una dirección sin modificar se manda igual, con su dirección formateada', async () => {
   mockGet(client());
   axios.put.mockResolvedValue({ data: { id: 7 } });
   renderForm('/client/edit/7');
-  await waitFor(() => expect(tour('client-district').querySelector('select')).toHaveValue('0642701009'));
+  await waitFor(() => expect(addressInput('client-address', /^Localidad/)).toHaveValue('Ramos Mejía'));
+
+  fireEvent.click(saveButton());
+
+  await waitFor(() => expect(axios.put).toHaveBeenCalled());
+  expect(axios.put.mock.calls[0][1].direccion).toEqual({
+    calle: 'Mitre',
+    numero: '100',
+    piso_depto: null,
+    referencia: null,
+    localidad: 'Ramos Mejía',
+    partido: 'La Matanza',
+    provincia: 'Buenos Aires',
+    codigo_postal: null,
+    direccion_formateada: 'Mitre 100, Ramos Mejía, La Matanza, Buenos Aires',
+    place_id: null,
+    latitud: null,
+    longitud: null,
+  });
+});
+
+test('con Sí, no deja guardar hasta cargar calle, localidad y provincia de entrega, y las manda', async () => {
+  mockGet(client());
+  axios.put.mockResolvedValue({ data: { id: 7 } });
+  renderForm('/client/edit/7');
+  await waitFor(() => expect(addressInput('client-address', /^Localidad/)).toHaveValue('Ramos Mejía'));
 
   fireEvent.click(deliverySwitch());
   expect(saveButton()).toBeDisabled();
 
-  fireEvent.change(tour('client-delivery-province').querySelector('select'), { target: { value: '06' } });
-  await waitFor(() => expect(tour('client-delivery-city').querySelector('select')).not.toBeDisabled());
-  fireEvent.change(tour('client-delivery-city').querySelector('select'), { target: { value: '064271' } });
-  await waitFor(() => expect(tour('client-delivery-district').querySelector('select')).not.toBeDisabled());
-  fireEvent.change(tour('client-delivery-district').querySelector('select'), { target: { value: '0642701010' } });
-  fireEvent.change(tour('client-delivery-address').querySelector('input'), { target: { value: 'Thames 500' } });
+  fireEvent.change(addressInput('client-delivery-address', /^Dirección de entrega/), { target: { value: 'Thames 500' } });
+  fireEvent.change(addressInput('client-delivery-address', /^Localidad/), { target: { value: 'Palermo' } });
+  expect(saveButton()).toBeDisabled();
+  fireEvent.change(addressInput('client-delivery-address', /^Provincia/), { target: { value: 'Ciudad Autónoma de Buenos Aires' } });
 
   await waitFor(() => expect(saveButton()).not.toBeDisabled());
   fireEvent.click(saveButton());
 
   await waitFor(() => expect(axios.put).toHaveBeenCalled());
-  const payload = axios.put.mock.calls[0][1];
-  expect(payload.localidad_entrega).toEqual(district('0642701010', 'Palermo', '064271', 'Palermo Municipio'));
-  expect(payload.domicilio_entrega).toBe('Thames 500');
+  expect(axios.put.mock.calls[0][1].direccion_entrega).toMatchObject({
+    calle: 'Thames 500',
+    numero: null,
+    localidad: 'Palermo',
+    provincia: 'Ciudad Autónoma de Buenos Aires',
+    // A mano: sin datos de Google; el backend arma la dirección formateada.
+    direccion_formateada: '',
+    place_id: null,
+    latitud: null,
+  });
+});
+
+test('si el backend rechaza la dirección, muestra su error debajo del campo', async () => {
+  mockGet(client());
+  axios.put.mockRejectedValue({ response: { data: { direccion: { calle: ['La calle es obligatoria.'] } } } });
+  renderForm('/client/edit/7');
+  await waitFor(() => expect(addressInput('client-address', /^Localidad/)).toHaveValue('Ramos Mejía'));
+
+  fireEvent.click(saveButton());
+
+  expect(await within(tour('client-address')).findByText('La calle es obligatoria.')).toBeInTheDocument();
+});
+
+test('el tutorial da la dirección por completa cuando tiene calle, localidad y provincia', async () => {
+  mockGet(client());
+  renderForm();
+  await screen.findByRole('heading', { level: 3, name: 'Facturación' });
+
+  expect(tour('client-address')).toHaveAttribute('data-tour-complete', 'false');
+  fireEvent.change(addressInput('client-address', /^Dirección/), { target: { value: 'Mitre 100' } });
+  fireEvent.change(addressInput('client-address', /^Localidad/), { target: { value: 'Ramos Mejía' } });
+  fireEvent.change(addressInput('client-address', /^Provincia/), { target: { value: 'Buenos Aires' } });
+  expect(tour('client-address')).toHaveAttribute('data-tour-complete', 'true');
 });
 
 // ── Contactos ────────────────────────────────────────────────────────────────
@@ -216,11 +268,13 @@ test('los campos obligatorios llevan aria-required y los opcionales no', async (
   renderForm();
   await screen.findByRole('heading', { level: 3, name: 'Facturación' });
 
-  ['client-cuit', 'client-business-name', 'client-province', 'client-iva-condition', 'client-price-list-select', 'client-sales-start'].forEach((name) => {
+  ['client-cuit', 'client-business-name', 'client-address', 'client-iva-condition', 'client-price-list-select', 'client-sales-start'].forEach((name) => {
     expect(tour(name).querySelector('input, select')).toHaveAttribute('aria-required', 'true');
   });
   expect(phoneInputs()[0]).toHaveAttribute('aria-required', 'true');
-  expect(tour('client-address').querySelector('input')).not.toHaveAttribute('aria-required');
+  expect(addressInput('client-address', /^Localidad/)).toHaveAttribute('aria-required', 'true');
+  expect(addressInput('client-address', 'Partido')).not.toHaveAttribute('aria-required');
+  expect(addressInput('client-address', 'Piso o depto')).not.toHaveAttribute('aria-required');
   expect(screen.getByPlaceholderText('Nombre comercial')).not.toHaveAttribute('aria-required');
 });
 

@@ -30,23 +30,21 @@ from banco.models import Banco
 from categoria.models import Categoria
 from cheque.models import Cheque
 from cheque_propio.models import OwnCheck
-from cliente.models import Cliente
+from cliente.models import Cliente, Direccion
 from compra.models import Compra
 from contacto.models import Contacto
 from estado_cheque.models import EstadoCheque
 from factura.models import Factura
 from lista_precios.models import ListaPrecios
 from lista_precios_producto.models import ListaPreciosProducto
-from localidad.models import Localidad
 from mercado.models import Mercado
 from movimiento_vacio.constants import EmptyMovementType
 from movimiento_vacio.models import MovimientoVacio
-from municipio.models import Municipio
 from pago_cliente.models import PagoCliente
 from pago_compra.models import PagoCompra, ImputacionPago, PagoCompraCheque, PagoCompraChequePropio
 from producto.models import Producto
-from proveedor.models import Proveedor
-from provincia.models import Provincia
+from proveedor.constants import AccountMovementType
+from proveedor.models import Proveedor, MovimientoCuentaCorrienteProveedor
 from tipo_condicion_iva.models import TipoCondicionIva
 from tipo_contenedor.models import TipoContenedor
 from tipo_factura.models import TipoFactura
@@ -110,7 +108,7 @@ def mock_vat_condition(**overrides):
 
 def mock_market(**overrides):
     n = _next()
-    return _build(Mercado, {'id': n, 'descripcion': f'Mercado {n}'}, overrides)
+    return _build(Mercado, {'id': n, 'descripcion': f'Mercado {n}', 'is_system': False}, overrides)
 
 
 def mock_bank(**overrides):
@@ -163,29 +161,24 @@ def mock_bill_type(**overrides):
 
 # --- Clientes y proveedores ---
 
-def mock_province(**overrides):
-    n = _next()
-    return _build(Provincia, {'id': f'P{n}', 'nombre': f'Provincia {n}'}, overrides)
-
-
-def mock_municipality(**overrides):
+def mock_address(**overrides):
     n = _next()
     data = {
-        'id': f'M{n:05d}',
-        'nombre': f'Municipio {n}',
-        'provincia': _related(overrides, 'provincia', mock_province),
+        'id': n,
+        'calle': f'Calle {n}',
+        'numero': str(n),
+        'piso_depto': None,
+        'referencia': None,
+        'localidad': 'Ramos Mejía',
+        'partido': 'La Matanza',
+        'provincia': 'Buenos Aires',
+        'codigo_postal': 'B1704',
+        'direccion_formateada': f'Calle {n} {n}, Ramos Mejía, Buenos Aires',
+        'place_id': None,
+        'latitud': None,
+        'longitud': None,
     }
-    return _build(Municipio, data, overrides)
-
-
-def mock_locality(**overrides):
-    n = _next()
-    data = {
-        'id': f'{900000000 + n}',
-        'nombre': f'Localidad {n}',
-        'municipio': _related(overrides, 'municipio', mock_municipality),
-    }
-    return _build(Localidad, data, overrides)
+    return _build(Direccion, data, overrides)
 
 
 def mock_price_list(**overrides):
@@ -200,7 +193,8 @@ def mock_client(**overrides):
         'cuit': f'{20000000000 + n}',
         'razon_social': f'Cliente {n}',
         'cuenta_corriente': Decimal('0.00'),
-        'localidad': _related(overrides, 'localidad', mock_locality),
+        'direccion': _related(overrides, 'direccion', mock_address),
+        'direccion_entrega': None,
         'condicion_IVA': _related(overrides, 'condicion_IVA', mock_vat_condition),
         'lista_precios': _related(overrides, 'lista_precios', mock_price_list),
     }
@@ -319,6 +313,9 @@ def mock_purchase(**overrides):
         'fecha': DEFAULT_DATE,
         'importe': Decimal('1000.00'),
         'senia': Decimal('0.00'),
+        'estado_compra': 'VIGENTE',
+        'fecha_anulacion': None,
+        'motivo_anulacion': None,
         'proveedor': _related(overrides, 'proveedor', mock_supplier),
     }
     return _build(Compra, data, overrides, annotations=('total_payments',))
@@ -418,6 +415,28 @@ def mock_empty_movement(**overrides):
         'proveedor': _related(overrides, 'proveedor', mock_supplier),
     }
     return _build(MovimientoVacio, data, overrides)
+
+
+def mock_supplier_account_movement(**overrides):
+    data = {
+        'id': _next(),
+        'fecha': DEFAULT_DATE,
+        'fecha_hora_carga': datetime.datetime(2026, 1, 15, 10, 0),
+        'tipo': AccountMovementType.MANUAL_ADJUSTMENT,
+        'importe': Decimal('1000.00'),
+        'saldo_anterior': Decimal('0.00'),
+        'saldo_posterior': Decimal('1000.00'),
+        'proveedor': _related(overrides, 'proveedor', mock_supplier),
+        'compra': None,
+        'pago_compra': None,
+        'movimiento_vacio': None,
+        'cheque': None,
+        'cheque_propio': None,
+    }
+    movement = _build(MovimientoCuentaCorrienteProveedor, data, overrides)
+    # El serializer muestra la descripción del tipo, como el modelo.
+    movement.get_tipo_display = lambda: AccountMovementType(movement.tipo).label
+    return movement
 
 
 # --- Cheques ---

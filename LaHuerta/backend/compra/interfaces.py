@@ -21,10 +21,6 @@ class IBuyRepository(ABC):
         pass
 
     @abstractmethod
-    def delete(self, buy):
-        pass
+    def update(self, buy, data):
 
-    @abstractmethod
-    def get_applied_payments(self, buy):
-        '''Pagos (vigentes y anulados) que le aplicaron algo a la compra, del más viejo al más nuevo.'''
         pass

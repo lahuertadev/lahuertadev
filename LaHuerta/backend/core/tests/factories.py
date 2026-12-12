@@ -2,7 +2,7 @@
 Factories de datos de prueba para los tests del backend.
 
 Cada factory crea el objeto en la base con valores por defecto válidos y, si no se le pasan,
-también sus dependencias (por ejemplo, make_client crea su localidad y su condición de IVA).
+también sus dependencias (por ejemplo, make_client crea su dirección y su condición de IVA).
 El test solo indica los campos que le importan:
 
     client = make_client(cuenta_corriente=Decimal('5000.00'))
@@ -22,7 +22,7 @@ from banco.models import Banco
 from categoria.models import Categoria
 from cheque.models import Cheque
 from cheque_propio.models import OwnCheck
-from cliente.models import Cliente
+from cliente.models import Cliente, Direccion
 from compra.models import Compra
 from contacto.models import Contacto
 from estado_cheque.models import EstadoCheque
@@ -30,17 +30,15 @@ from factura.models import Factura
 from gasto.models import Gasto
 from lista_precios.models import ListaPrecios
 from lista_precios_producto.models import ListaPreciosProducto
-from localidad.models import Localidad
 from mercado.models import Mercado
 from movimiento_vacio.constants import EmptyMovementType
 from movimiento_vacio.models import MovimientoVacio
-from municipio.models import Municipio
 from novedad.models import Novedad, NovedadUsuario
 from pago_cliente.models import PagoCliente
 from pago_compra.models import PagoCompra, ImputacionPago, PagoCompraCheque, PagoCompraChequePropio
 from producto.models import Producto
-from proveedor.models import Proveedor
-from provincia.models import Provincia
+from proveedor.constants import AccountMovementType
+from proveedor.models import Proveedor, MovimientoCuentaCorrienteProveedor
 from tipo_condicion_iva.models import TipoCondicionIva
 from tipo_contenedor.models import TipoContenedor
 from tipo_factura.models import TipoFactura
@@ -67,34 +65,19 @@ DEFAULT_DATE = datetime.date(2026, 1, 15)
 
 # --- Ubicación ---
 
-def make_province(**overrides):
+def make_address(**overrides):
     n = _next()
-    # Dos letras: no choca con los ids numéricos que usan los tests.
-    letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
     data = {
-        'id': letters[(n // 26) % 26] + letters[n % 26],
-        'nombre': f'Provincia {n}',
+        'calle': f'Calle {n}',
+        'numero': str(n),
+        'localidad': 'Ramos Mejía',
+        'partido': 'La Matanza',
+        'provincia': 'Buenos Aires',
+        'codigo_postal': 'B1704',
+        'direccion_formateada': f'Calle {n} {n}, Ramos Mejía, Buenos Aires',
     }
     data.update(overrides)
-    return Provincia.objects.create(**data)
-
-
-def make_municipality(**overrides):
-    n = _next()
-    data = {'id': f'M{n:05d}', 'nombre': f'Municipio {n}'}
-    data.update(overrides)
-    if 'provincia' not in data:
-        data['provincia'] = make_province()
-    return Municipio.objects.create(**data)
-
-
-def make_locality(**overrides):
-    n = _next()
-    data = {'id': f'{900000000 + n}', 'nombre': f'Localidad {n}'}
-    data.update(overrides)
-    if 'municipio' not in data:
-        data['municipio'] = make_municipality()
-    return Localidad.objects.create(**data)
+    return Direccion.objects.create(**data)
 
 
 # --- Tablas de tipos ---
@@ -191,8 +174,8 @@ def make_client(**overrides):
         'cuenta_corriente': Decimal('0.00'),
     }
     data.update(overrides)
-    if 'localidad' not in data:
-        data['localidad'] = make_locality()
+    if 'direccion' not in data:
+        data['direccion'] = make_address()
     if 'condicion_IVA' not in data:
         data['condicion_IVA'] = make_vat_condition()
     return Cliente.objects.create(**data)
@@ -366,6 +349,24 @@ def make_empty_movement(**overrides):
     if 'proveedor' not in data:
         data['proveedor'] = make_supplier()
     return MovimientoVacio.objects.create(**data)
+
+
+def make_supplier_account_movement(**overrides):
+    '''
+    Movimiento de cuenta corriente de un proveedor. Por defecto es un ajuste manual sin origen; el
+    saldo posterior sale del anterior más el importe.
+    '''
+    data = {
+        'fecha': DEFAULT_DATE,
+        'tipo': AccountMovementType.MANUAL_ADJUSTMENT,
+        'importe': Decimal('1000.00'),
+        'saldo_anterior': Decimal('0.00'),
+    }
+    data.update(overrides)
+    data.setdefault('saldo_posterior', data['saldo_anterior'] + data['importe'])
+    if 'proveedor' not in data:
+        data['proveedor'] = make_supplier()
+    return MovimientoCuentaCorrienteProveedor.objects.create(**data)
 
 
 # --- Cheques ---

@@ -10,7 +10,7 @@ from .serializers import (
 )
 from .repositories import ClientRepository
 from .interfaces import IClientRepository
-from localidad.services import DistrictService
+from .factory import build_address_service
 from .exceptions import ClientNotFoundException
 from lista_precios_producto.models import ListaPreciosProducto
 from lista_precios_producto.serializers import PriceListProductSerializer
@@ -30,11 +30,11 @@ class ClientViewSet(ViewSet):
     Gestión de clientes.
     '''
 
-    def __init__(self, repository: IClientRepository = None, contact_service=None, **kwargs):
+    def __init__(self, repository: IClientRepository = None, contact_service=None, address_service=None, **kwargs):
         super().__init__(**kwargs)
         self.client_repository = repository or ClientRepository()
-        self.district_service = DistrictService()
         self.contact_service = contact_service or build_contact_service()
+        self.address_service = address_service or build_address_service()
 
     def list(self, request):
         '''
@@ -87,33 +87,16 @@ class ClientViewSet(ViewSet):
         Crea un nuevo cliente.
         '''
         try:
-            # Resolve localidad
-            data, district = self._resolve_localidad(request.data.copy())
-            if isinstance(request.data.get('localidad'), dict) and not district:
-                return Response(
-                    {'detail': 'Error al procesar la localidad.'},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-
-            data, delivery_ok = self._resolve_delivery_localidad(request, data)
-            if not delivery_ok:
-                return Response(
-                    {'detail': 'Error al procesar la localidad de entrega.'},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-
-            serializer = ClientCreateSerializer(data=data)
+            serializer = ClientCreateSerializer(data=request.data)
             if not serializer.is_valid():
                 return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
             data = dict(serializer.validated_data)
             contacts = data.pop('contactos')
             with transaction.atomic():
+                data, _ = self.address_service.save_addresses(data)
                 client = self.client_repository.create_client(data)
                 self.contact_service.sync_contacts(CLIENT_OWNER, client, contacts)
-
-            if district:
-                client.localidad = district
 
             return Response(ClientResponseSerializer(client).data, status=status.HTTP_201_CREATED)
 
@@ -136,30 +119,11 @@ class ClientViewSet(ViewSet):
             if not client:
                 raise ClientNotFoundException('Cliente no encontrado.')
 
-            data, district = self._resolve_localidad(dict(request.data))
-            if isinstance(request.data.get('localidad'), dict) and not district:
-                return Response(
-                    {'detail': 'Error al procesar la localidad.'},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-
-            data, delivery_ok = self._resolve_delivery_localidad(request, data)
-            if not delivery_ok:
-                return Response(
-                    {'detail': 'Error al procesar la localidad de entrega.'},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-
-            serializer = ClientUpdateSerializer(client, data=data)
-
+            serializer = ClientUpdateSerializer(client, data=request.data)
             if not serializer.is_valid():
                 return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
             updated_client = self._save_client(client, serializer.validated_data)
-            
-            if district:
-                updated_client.localidad = district
-
             return Response(ClientResponseSerializer(updated_client).data, status=status.HTTP_200_OK)
 
         except ClientNotFoundException as e:
@@ -187,23 +151,11 @@ class ClientViewSet(ViewSet):
             if not client:
                 raise ClientNotFoundException('Cliente no encontrado.')
 
-            data, district = self._resolve_localidad(request.data.copy())
-
-            data, delivery_ok = self._resolve_delivery_localidad(request, data)
-            if not delivery_ok:
-                return Response(
-                    {'detail': 'Error al procesar la localidad de entrega.'},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-
-            serializer = ClientUpdateSerializer(client, data=data, partial=True)
+            serializer = ClientUpdateSerializer(client, data=request.data, partial=True)
             if not serializer.is_valid():
                 return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
             updated_client = self._save_client(client, serializer.validated_data)
-            if district:
-                updated_client.localidad = district
-
             return Response(ClientResponseSerializer(updated_client).data, status=status.HTTP_200_OK)
         
         except ClientNotFoundException as e:
@@ -275,41 +227,15 @@ class ClientViewSet(ViewSet):
 
     def _save_client(self, client, validated_data):
         '''
-        Guarda los datos del cliente y, si llegan, sus contactos, en una sola transacción.
-        En una edición parcial sin 'contactos' los contactos quedan como están.
+        Guarda cliente, direcciones y contactos en una transacción.
+        En un PATCH, lo que no llega queda como está.
         '''
         data = dict(validated_data)
         contacts = data.pop('contactos', None)
         with transaction.atomic():
+            data, unused_addresses = self.address_service.save_addresses(data, client)
             updated_client = self.client_repository.modify_client(client, data)
+            self.address_service.delete_addresses(unused_addresses)
             if contacts is not None:
                 self.contact_service.sync_contacts(CLIENT_OWNER, updated_client, contacts)
         return updated_client
-
-    def _resolve_localidad(self, data: dict, field: str = 'localidad') -> tuple[dict, object | None]:
-        '''
-        Si el campo de localidad ('localidad' o 'localidad_entrega') llega como
-        objeto (dict), llama al servicio para obtener/crear la instancia y
-        reemplaza el valor por su ID.
-        Devuelve (data_modificado, district_instance | None).
-        '''
-        district = None
-        localidad_raw = data.get(field)
-
-        if isinstance(localidad_raw, dict):
-            result = self.district_service.create_or_get_district(localidad_raw)
-            district = result.get('district') if result else None
-            if not district:
-                return data, None
-            data = {**data, field: district.id}
-
-        return data, district
-
-    def _resolve_delivery_localidad(self, request, data: dict) -> tuple[dict, bool]:
-        '''
-        Resuelve 'localidad_entrega' igual que la de facturación.
-        Devuelve (data_modificado, ok); ok es False si llegó como objeto y no se pudo procesar.
-        '''
-        data, delivery_district = self._resolve_localidad(data, 'localidad_entrega')
-        ok = not (isinstance(request.data.get('localidad_entrega'), dict) and not delivery_district)
-        return data, ok

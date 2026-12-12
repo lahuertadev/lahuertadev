@@ -2,6 +2,7 @@ import pytest
 from datetime import date
 from decimal import Decimal
 from unittest.mock import Mock
+from django.utils import timezone
 
 from cheque.service import CheckService
 from cheque.exceptions import CheckAlreadyEndorsedException, CheckInvalidStateException, CheckInvalidTransitionException
@@ -10,6 +11,8 @@ from core.tests.factories import make_check_state
 from core.tests.mocks import (
     mock_check, mock_check_state, mock_client, mock_client_payment, mock_purchase, mock_purchase_payment, mock_supplier,
 )
+from proveedor.constants import AccountMovementType
+from proveedor.tests.fakes import make_account_service
 
 
 def _make_check(endosado=False, estado_descripcion='EN_CARTERA', pago_cliente=None, pago_compra=None, importe='2000.00'):
@@ -36,13 +39,6 @@ class FakeClientRepo(IClientRepository):
     def update_balance(self, client):
         self.updated.append(client.cuenta_corriente)
 
-
-class FakeSupplierRepo:
-    def __init__(self):
-        self.updated = []
-
-    def update_balance(self, supplier):
-        self.updated.append(supplier.cuenta_corriente)
 
 
 class FakePaymentRepo:
@@ -80,9 +76,9 @@ def _make_service(with_client_repo=False, with_supplier_repo=False):
     repo = Mock()
     repo.update.side_effect = lambda check, data: [setattr(check, k, v) for k, v in data.items()]
     client_repo = FakeClientRepo() if with_client_repo else None
-    supplier_repo = FakeSupplierRepo() if with_supplier_repo else None
+    account_service, supplier_repo = make_account_service() if with_supplier_repo else (None, None)
     service = CheckService(
-        repo, client_repository=client_repo, supplier_repository=supplier_repo, payment_repository=FakePaymentRepo(),
+        repo, client_repository=client_repo, account_service=account_service, payment_repository=FakePaymentRepo(),
         client_payment_repository=FakeClientPaymentRepo(),
     )
     return service, repo, client_repo, supplier_repo
@@ -381,3 +377,45 @@ def test_reject_desde_depositado_no_toca_ningun_pago():
     service.reject_check(check)
 
     assert pago_compra.importe_abonado == Decimal('2000.00')
+
+
+# ── MOVIMIENTOS DE CUENTA CORRIENTE ──────────────────────────────────────────
+
+@pytest.mark.django_db
+def test_reject_de_cheque_endosado_registra_el_rechazo_en_la_cuenta_del_proveedor():
+    make_check_state(descripcion='RECHAZADO')
+    service, _, __, supplier_repo = _make_service(with_supplier_repo=True)
+    supplier = mock_supplier(cuenta_corriente=Decimal('3650000.00'))
+    payment = mock_purchase_payment(importe_abonado=Decimal('1000000.00'), proveedor=supplier, compra=None)
+    check = _make_check(endosado=True, estado_descripcion='ENDOSADO', pago_compra=payment, importe='400000.00')
+
+    service.reject_check(check)
+
+    [movement] = supplier_repo.movements
+    assert (movement.tipo, movement.saldo_anterior, movement.importe, movement.saldo_posterior) == (
+        AccountMovementType.CLIENT_CHECK_REJECTED, Decimal('3650000.00'), Decimal('400000.00'), Decimal('4050000.00'),
+    )
+    assert movement.fecha == timezone.localdate()
+    # Apunta solo al cheque: el detalle del pago lo encuentra por los cheques del pago.
+    assert movement.origin == {'cheque': check}
+
+
+@pytest.mark.django_db
+def test_reject_de_dos_cheques_del_mismo_pago_registra_un_movimiento_por_cheque():
+    make_check_state(descripcion='RECHAZADO')
+    service, _, __, supplier_repo = _make_service(with_supplier_repo=True)
+    supplier = mock_supplier(cuenta_corriente=Decimal('3650000.00'))
+    payment = mock_purchase_payment(importe_abonado=Decimal('650000.00'), proveedor=supplier, compra=None)
+    first = _make_check(endosado=True, estado_descripcion='ENDOSADO', pago_compra=payment, importe='400000.00')
+    second = _make_check(endosado=True, estado_descripcion='ENDOSADO', pago_compra=payment, importe='250000.00')
+
+    service.reject_check(first)
+    service.reject_check(second)
+
+    assert [
+        (movement.origin, movement.saldo_anterior, movement.saldo_posterior) for movement in supplier_repo.movements
+    ] == [
+        ({'cheque': first}, Decimal('3650000.00'), Decimal('4050000.00')),
+        ({'cheque': second}, Decimal('4050000.00'), Decimal('4300000.00')),
+    ]
+

@@ -8,7 +8,7 @@ from banco.models import Banco
 from categoria.models import Categoria
 from cheque.models import Cheque
 from cheque_propio.models import OwnCheck
-from cliente.models import Cliente
+from cliente.models import Cliente, Direccion
 from compra.models import Compra
 from contacto.models import Contacto
 from core.tests import mocks
@@ -16,15 +16,12 @@ from estado_cheque.models import EstadoCheque
 from factura.models import Factura
 from lista_precios.models import ListaPrecios
 from lista_precios_producto.models import ListaPreciosProducto
-from localidad.models import Localidad
 from mercado.models import Mercado
 from movimiento_vacio.models import MovimientoVacio
-from municipio.models import Municipio
 from pago_cliente.models import PagoCliente
 from pago_compra.models import PagoCompra, ImputacionPago, PagoCompraCheque, PagoCompraChequePropio
 from producto.models import Producto
-from proveedor.models import Proveedor
-from provincia.models import Provincia
+from proveedor.models import Proveedor, MovimientoCuentaCorrienteProveedor
 from tipo_condicion_iva.models import TipoCondicionIva
 from tipo_contenedor.models import TipoContenedor
 from tipo_factura.models import TipoFactura
@@ -47,9 +44,7 @@ ALL_MOCKS = [
     (mocks.mock_unit_type, TipoUnidad),
     (mocks.mock_sale_type, TipoVenta),
     (mocks.mock_bill_type, TipoFactura),
-    (mocks.mock_province, Provincia),
-    (mocks.mock_municipality, Municipio),
-    (mocks.mock_locality, Localidad),
+    (mocks.mock_address, Direccion),
     (mocks.mock_price_list, ListaPrecios),
     (mocks.mock_client, Cliente),
     (mocks.mock_supplier, Proveedor),
@@ -64,6 +59,7 @@ ALL_MOCKS = [
     (mocks.mock_own_check_use, PagoCompraChequePropio),
     (mocks.mock_client_check_use, PagoCompraCheque),
     (mocks.mock_empty_movement, MovimientoVacio),
+    (mocks.mock_supplier_account_movement, MovimientoCuentaCorrienteProveedor),
     (mocks.mock_check, Cheque),
     (mocks.mock_own_check, OwnCheck),
     (mocks.mock_user, Usuario),

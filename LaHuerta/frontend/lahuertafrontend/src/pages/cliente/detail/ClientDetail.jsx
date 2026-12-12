@@ -21,30 +21,15 @@ import BackButton from '../../../components/BackButton';
 import DeleteButton from '../../../components/DeleteButton';
 import EditButton from '../../../components/EditButton';
 import ContactList from '../../../components/ContactList';
+import DetailSection, { DetailField, detailLabelCls } from '../../../components/DetailSection';
+import PageHeader from '../../../components/PageHeader';
+import { GoogleMapsProvider } from '../../../components/AddressField';
+import AddressDetail from '../../../components/AddressField/AddressDetail';
 
-const labelCls = 'block text-[0.6875rem] font-bold text-on-surface-muted uppercase tracking-wider mb-1.5';
 
 // Subtítulo de un grupo de campos dentro de una sección (ej. Facturación y Entrega en Dirección).
 const groupTitleCls = 'md:col-span-3 text-xs font-bold text-accent uppercase tracking-wider';
 
-const SectionCard = ({ icon, title, children, cols = 3 }) => (
-  <section className="space-y-3">
-    <div className="flex items-center gap-2 px-1">
-      <span className="text-blue-lahuerta">{icon}</span>
-      <h2 className="text-base font-semibold text-on-surface">{title}</h2>
-    </div>
-    <div className={`bg-surface-card p-6 rounded-xl shadow-sm border border-border-subtle grid grid-cols-1 md:grid-cols-${cols} gap-6`}>
-      {children}
-    </div>
-  </section>
-);
-
-const Field = ({ label, value }) => (
-  <div className="flex flex-col gap-1">
-    <span className={labelCls}>{label}</span>
-    <span className="text-sm text-on-surface">{value || '—'}</span>
-  </div>
-);
 
 const ClientDetail = () => {
   const { id } = useParams();
@@ -104,88 +89,83 @@ const ClientDetail = () => {
   return (
     <div className="w-full max-w-7xl mx-auto space-y-8 pb-12">
 
-      {/* Breadcrumbs + Volver arriba a la derecha, separados del contenido con la misma línea que el pie */}
-      <div className="flex items-center justify-between gap-4 pb-4 border-b border-border-subtle">
-        <nav className="flex items-center flex-wrap gap-2 text-sm font-medium text-on-surface-muted">
-          <span className="whitespace-nowrap hover:text-accent cursor-pointer transition-colors" onClick={() => navigate('/')}>Inicio</span>
-          <span className="text-xs">›</span>
-          <span className="whitespace-nowrap hover:text-accent cursor-pointer transition-colors" onClick={() => navigate('/client')}>Clientes</span>
-          <span className="text-xs">›</span>
-          <span className="text-on-surface font-semibold">{client.razon_social}</span>
-        </nav>
-        <BackButton onClick={() => navigate('/client')} className="shrink-0 px-5 py-2.5 text-sm" />
-      </div>
+      <PageHeader
+        breadcrumbs={[
+          { label: 'Inicio', path: '/' },
+          { label: 'Clientes', path: '/client' },
+          { label: client.razon_social },
+        ]}
+        onBack={() => navigate('/client')}
+      />
 
       {/* 1. Datos de la Empresa */}
-      <SectionCard icon={<BusinessIcon sx={{ fontSize: 20 }} />} title="Datos de la Empresa">
-        <Field label="CUIT" value={formatCuit(client.cuit)} />
-        <Field label="Razón Social" value={client.razon_social} />
-        <Field label="Nombre Fantasía" value={client.nombre_fantasia} />
-      </SectionCard>
+      <DetailSection icon={<BusinessIcon sx={{ fontSize: 20 }} />} title="Datos de la Empresa">
+        <DetailField label="CUIT" value={formatCuit(client.cuit)} />
+        <DetailField label="Razón Social" value={client.razon_social} />
+        <DetailField label="Nombre Fantasía" value={client.nombre_fantasia} />
+      </DetailSection>
 
       {/* 2. Dirección: la de facturación y la de entrega */}
-      <SectionCard icon={<LocationOnIcon sx={{ fontSize: 20 }} />} title="Dirección">
-        <h3 className={groupTitleCls}>Facturación</h3>
-        <Field label="Provincia" value={client.localidad?.municipio?.provincia?.nombre} />
-        <Field label="Municipio" value={client.localidad?.municipio?.nombre} />
-        <Field label="Localidad" value={client.localidad?.nombre} />
-        <Field label="Dirección" value={client.domicilio} />
+      <DetailSection icon={<LocationOnIcon sx={{ fontSize: 20 }} />} title="Dirección">
+        <GoogleMapsProvider>
+          <h3 className={groupTitleCls}>Facturación</h3>
+          <AddressDetail address={client.direccion} />
 
-        <div className="md:col-span-3 border-t border-border-subtle" />
+          <div className="md:col-span-3 border-t border-border-subtle" />
 
-        <h3 className={groupTitleCls}>Entrega</h3>
-        {client.localidad_entrega ? (
-          <>
-            <Field label="Provincia" value={client.localidad_entrega.municipio?.provincia?.nombre} />
-            <Field label="Municipio" value={client.localidad_entrega.municipio?.nombre} />
-            <Field label="Localidad" value={client.localidad_entrega.nombre} />
-            <Field label="Dirección" value={client.domicilio_entrega} />
-          </>
-        ) : (
-          <Field label="Dirección" value="Igual a la de facturación" />
-        )}
-      </SectionCard>
+          <h3 className={groupTitleCls}>Entrega</h3>
+          {client.direccion_entrega ? (
+            <AddressDetail address={client.direccion_entrega} />
+          ) : (
+            <DetailField label="Dirección" value="Igual a la de facturación" />
+          )}
+        </GoogleMapsProvider>
+      </DetailSection>
 
       {/* 3. Facturación */}
-      <SectionCard icon={<ReceiptLongIcon sx={{ fontSize: 20 }} />} title="Facturación">
-        <Field label="Condición IVA" value={client.condicion_IVA?.descripcion} />
-        <Field label="Lista de Precios" value={client.lista_precios ? client.lista_precios.nombre : 'Precio manual'} />
-      </SectionCard>
+      <DetailSection icon={<ReceiptLongIcon sx={{ fontSize: 20 }} />} title="Facturación">
+        <DetailField label="Condición IVA" value={client.condicion_IVA?.descripcion} />
+        <DetailField label="Lista de Precios" value={client.lista_precios ? client.lista_precios.nombre : 'Precio manual'} />
+      </DetailSection>
 
       {/* 4. Cuenta Corriente */}
-      <SectionCard icon={<AccountBalanceWalletIcon sx={{ fontSize: 20 }} />} title="Cuenta Corriente" cols={2}>
+      <DetailSection icon={<AccountBalanceWalletIcon sx={{ fontSize: 20 }} />} title="Cuenta Corriente" cols={2}>
         <div className="flex flex-col gap-1">
-          <span className={labelCls}>Saldo</span>
+          <span className={detailLabelCls}>Saldo</span>
           <span className={`text-sm font-semibold ${parseFloat(client.cuenta_corriente) < 0 ? 'text-green-600' : parseFloat(client.cuenta_corriente) > 0 ? 'text-red-500' : 'text-on-surface'}`}>
             {formatCurrency(client.cuenta_corriente)}
           </span>
           <p className="mt-1 text-xs text-on-surface-muted">Positivo: el cliente tiene deuda. Negativo: el cliente tiene saldo a favor.</p>
         </div>
-      </SectionCard>
+      </DetailSection>
 
       {/* 5. Fecha de Inicio de Ventas */}
-      <SectionCard icon={<CalendarTodayIcon sx={{ fontSize: 20 }} />} title="Fecha de inicio de ventas" cols={2}>
-        <Field label="Fecha de inicio" value={formatDate(client.fecha_inicio_ventas)} />
-      </SectionCard>
+      <DetailSection icon={<CalendarTodayIcon sx={{ fontSize: 20 }} />} title="Fecha de inicio de ventas" cols={2}>
+        <DetailField label="Fecha de inicio" value={formatDate(client.fecha_inicio_ventas)} />
+      </DetailSection>
 
       {/* 6. Contacto */}
-      <SectionCard icon={<PhoneIcon sx={{ fontSize: 20 }} />} title="Contacto">
+      <DetailSection icon={<PhoneIcon sx={{ fontSize: 20 }} />} title="Contacto">
         <ContactList contacts={client.contactos} />
-      </SectionCard>
+      </DetailSection>
 
       {/* 7. Estado */}
-      <SectionCard icon={<VerifiedUserIcon sx={{ fontSize: 20 }} />} title="Estado" cols={2}>
+      <DetailSection icon={<VerifiedUserIcon sx={{ fontSize: 20 }} />} title="Estado" cols={2}>
         <div className="flex flex-col gap-1">
-          <span className={labelCls}>Estado del cliente</span>
+          <span className={detailLabelCls}>Estado del cliente</span>
           <span style={{ ...getActiveBadgeStyle(client.estado), display: 'inline-flex', width: 'fit-content' }}>
             {client.estado ? 'Activo' : 'Inactivo'}
           </span>
         </div>
-      </SectionCard>
+      </DetailSection>
 
       {/* Acciones: mismo layout que FormActions (abajo a la derecha; en mobile apiladas a lo ancho, la principal arriba).
           En desktop se elimina desde el listado; en mobile no hay acciones en la grilla, por eso Eliminar va acá. */}
       <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3 sm:gap-4 pt-4 border-t border-border-subtle">
+        {/* En mobile Volver no está arriba (PageHeader): va abajo de todo. */}
+        {isMobile && (
+          <BackButton onClick={() => navigate('/client')} className="w-full px-6 py-2.5 text-sm" />
+        )}
         {isMobile && (
           <DeleteButton onClick={() => setConfirmOpen(true)} />
         )}

@@ -15,27 +15,8 @@ import EditButton from '../../../components/EditButton';
 import { useToast } from '../../../context/ToastContext';
 import { extractErrorMessage } from '../../../utils/errors';
 import DeleteExpenseMessage from '../shared/DeleteExpenseMessage';
+import DetailSection, { DetailField } from '../../../components/DetailSection';
 
-const labelCls = 'block text-[0.6875rem] font-bold text-on-surface-muted uppercase tracking-wider mb-1.5';
-
-const SectionCard = ({ icon, title, children, cols = 3 }) => (
-  <section className="space-y-3">
-    <div className="flex items-center gap-2 px-1">
-      <span className="text-blue-lahuerta">{icon}</span>
-      <h2 className="text-base font-semibold text-on-surface">{title}</h2>
-    </div>
-    <div className={`bg-surface-card p-6 rounded-xl shadow-sm border border-border-subtle grid grid-cols-1 md:grid-cols-${cols} gap-6`}>
-      {children}
-    </div>
-  </section>
-);
-
-const Field = ({ label, value }) => (
-  <div className="flex flex-col gap-1">
-    <span className={labelCls}>{label}</span>
-    <span className="text-sm text-on-surface">{value || '—'}</span>
-  </div>
-);
 
 const ExpenseDetail = () => {
   const { id } = useParams();
@@ -106,11 +87,11 @@ const ExpenseDetail = () => {
       />
 
       {/* Datos del Gasto */}
-      <SectionCard icon={<PaidOutlinedIcon sx={{ fontSize: 20 }} />} title="Datos del Gasto">
-        <Field label="Fecha" value={formatDate(expense.fecha)} />
-        <Field label="Importe" value={formatCurrency(expense.importe)} />
-        <Field label="Tipo de Gasto" value={expense.tipo_gasto?.descripcion} />
-      </SectionCard>
+      <DetailSection icon={<PaidOutlinedIcon sx={{ fontSize: 20 }} />} title="Datos del Gasto">
+        <DetailField label="Fecha" value={formatDate(expense.fecha)} />
+        <DetailField label="Importe" value={formatCurrency(expense.importe)} />
+        <DetailField label="Tipo de Gasto" value={expense.tipo_gasto?.descripcion} />
+      </DetailSection>
 
       {/* Acciones. En desktop: solo Editar (Volver va arriba; Eliminar está en la columna Acción del
           listado). En mobile el listado no tiene esa columna, así que acá van Eliminar, Editar y Volver. */}

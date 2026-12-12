@@ -23,9 +23,15 @@ export const PURCHASE_PAYMENT_CONCEPT_OPTIONS = [
   { name: ON_ACCOUNT_LABEL, value: PURCHASE_PAYMENT_KINDS.ON_ACCOUNT },
 ];
 
-//* Tipo de un pago según cubra o no compras.
+// Compra anulada (DEV-159): el pago la sigue mostrando como registro, pero lo que le aplicaba está a cuenta.
+export const isCancelledPaymentBuy = (buy) => buy?.estado_compra === 'ANULADA';
+
+//* Compras vigentes del pago: las que cuentan para su concepto y para lo aplicado.
+export const currentBuys = (payment) => (payment?.compras || []).filter((buy) => !isCancelledPaymentBuy(buy));
+
+//* Tipo de un pago según cubra o no compras vigentes.
 export const purchasePaymentKind = (payment) =>
-  payment?.compras?.length ? PURCHASE_PAYMENT_KINDS.PURCHASE : PURCHASE_PAYMENT_KINDS.ON_ACCOUNT;
+  currentBuys(payment).length ? PURCHASE_PAYMENT_KINDS.PURCHASE : PURCHASE_PAYMENT_KINDS.ON_ACCOUNT;
 
 //* Número de compra con ceros a la izquierda, como en el resto de la app.
 export const formatBuyNumber = (id) => String(id).padStart(8, '0');

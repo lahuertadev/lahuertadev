@@ -17,27 +17,8 @@ import EditButton from '../../../components/EditButton';
 import { useToast } from '../../../context/ToastContext';
 import { extractErrorMessage } from '../../../utils/errors';
 import DeleteSupplierMessage from '../shared/DeleteSupplierMessage';
+import DetailSection, { DetailField, detailLabelCls } from '../../../components/DetailSection';
 
-const labelCls = 'block text-[0.6875rem] font-bold text-on-surface-muted uppercase tracking-wider mb-1.5';
-
-const SectionCard = ({ icon, title, children, cols = 3 }) => (
-  <section className="space-y-3">
-    <div className="flex items-center gap-2 px-1">
-      <span className="text-blue-lahuerta">{icon}</span>
-      <h2 className="text-base font-semibold text-on-surface">{title}</h2>
-    </div>
-    <div className={`bg-surface-card p-6 rounded-xl shadow-sm border border-border-subtle grid grid-cols-1 md:grid-cols-${cols} gap-6`}>
-      {children}
-    </div>
-  </section>
-);
-
-const Field = ({ label, value }) => (
-  <div className="flex flex-col gap-1">
-    <span className={labelCls}>{label}</span>
-    <span className="text-sm text-on-surface">{value || '—'}</span>
-  </div>
-);
 
 const SupplierDetail = () => {
   const { id } = useParams();
@@ -109,33 +90,33 @@ const SupplierDetail = () => {
       />
 
       {/* 1. Datos del proveedor */}
-      <SectionCard icon={<BusinessIcon sx={{ fontSize: 20 }} />} title="Datos del Proveedor">
-        <Field label="Nombre" value={supplier.nombre} />
-        <Field label="Nombre Fantasía" value={supplier.nombre_fantasia} />
-      </SectionCard>
+      <DetailSection icon={<BusinessIcon sx={{ fontSize: 20 }} />} title="Datos del Proveedor">
+        <DetailField label="Nombre" value={supplier.nombre} />
+        <DetailField label="Nombre Fantasía" value={supplier.nombre_fantasia} />
+      </DetailSection>
 
       {/* 2. Ubicación */}
-      <SectionCard icon={<LocationOnIcon sx={{ fontSize: 20 }} />} title="Ubicación">
-        <Field label="Mercado" value={supplier.mercado?.descripcion} />
-        <Field label="Puesto" value={supplier.puesto} />
-        <Field label="Nave" value={supplier.nave} />
-      </SectionCard>
+      <DetailSection icon={<LocationOnIcon sx={{ fontSize: 20 }} />} title="Ubicación">
+        <DetailField label="Mercado" value={supplier.mercado?.descripcion} />
+        <DetailField label="Puesto" value={supplier.puesto} />
+        <DetailField label="Nave" value={supplier.nave} />
+      </DetailSection>
 
       {/* 3. Contacto */}
-      <SectionCard icon={<PhoneIcon sx={{ fontSize: 20 }} />} title="Contacto">
+      <DetailSection icon={<PhoneIcon sx={{ fontSize: 20 }} />} title="Contacto">
         <ContactList contacts={supplier.contactos} />
-      </SectionCard>
+      </DetailSection>
 
       {/* 4. Cuenta corriente */}
-      <SectionCard icon={<AccountBalanceWalletIcon sx={{ fontSize: 20 }} />} title="Cuenta Corriente" cols={1}>
+      <DetailSection icon={<AccountBalanceWalletIcon sx={{ fontSize: 20 }} />} title="Cuenta Corriente" cols={1}>
         <div className="flex flex-col gap-1">
-          <span className={labelCls}>Saldo</span>
+          <span className={detailLabelCls}>Saldo</span>
           <span className={`text-sm font-semibold ${cc > 0 ? 'text-red-500' : cc < 0 ? 'text-green-600' : 'text-on-surface'}`}>
             {formatCurrency(supplier.cuenta_corriente)}
           </span>
           <p className="mt-1 text-xs text-on-surface-muted">Positivo: La Huerta le debe al proveedor. Negativo: el proveedor tiene saldo a favor de La Huerta.</p>
         </div>
-      </SectionCard>
+      </DetailSection>
 
       {/* Acciones. En desktop: solo Editar (Volver va arriba; Eliminar está en la columna Acción del
           listado). En mobile el listado no tiene esa columna, así que acá van Eliminar, Editar y Volver. */}

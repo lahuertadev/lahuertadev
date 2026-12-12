@@ -45,6 +45,8 @@ services:
     environment:
       - CHOKIDAR_USEPOLLING=true
       - REACT_APP_GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
+      - REACT_APP_GOOGLE_MAPS_API_KEY=${GOOGLE_MAPS_API_KEY}
+      - REACT_APP_GOOGLE_MAPS_MAP_ID=${GOOGLE_MAPS_MAP_ID}
     networks:
       - lahuerta_network
 

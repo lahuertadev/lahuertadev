@@ -17,6 +17,8 @@ import StraightenIcon from '@mui/icons-material/StraightenOutlined';
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined';
 import PageHeader from '../../../components/PageHeader';
 import FormActions from '../../../components/FormActions';
+import { useToast } from '../../../context/ToastContext';
+import { extractErrorMessage } from '../../../utils/errors';
 
 // ── Estilos reutilizables ─────────────────────────────────────────────────────
 const inputCls = (hasError) =>
@@ -64,6 +66,7 @@ const ProductForm = () => {
 
   const { id } = useParams();
   const navigate = useNavigate();
+  const { showToast } = useToast();
 
   //* Carga inicial de selects
   const loadInitialOptions = async () => {
@@ -186,13 +189,16 @@ const ProductForm = () => {
     try {
       if (itemToEdit && id) {
         await axios.put(`${productUrl}${id}/`, mappedValues);
+        showToast('El producto se actualizó correctamente.');
       } else if (productUrl) {
         await axios.post(productUrl, mappedValues);
+        showToast('El producto se creó correctamente.');
       }
 
       navigate('/product');
     } catch (error) {
       console.error('Error enviando el formulario:', error);
+      showToast(extractErrorMessage(error), { variant: 'error' });
     }
   };
 

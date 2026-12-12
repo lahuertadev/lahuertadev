@@ -24,5 +24,28 @@ class ISupplierRepository(ABC):
         pass
 
     @abstractmethod
-    def update_balance(self, supplier):
+    def get_related_records(self, supplier):
+        pass
+
+
+class ISupplierAccountRepository(ABC):
+
+    @abstractmethod
+    def lock_balance(self, supplier):
+        pass
+
+    @abstractmethod
+    def save_balance(self, supplier):
+        pass
+
+    @abstractmethod
+    def create_movement(self, supplier, movement_type, amount, previous_balance, new_balance, date, **origin):
+        pass
+
+    @abstractmethod
+    def get_by_buy(self, buy):
+        pass
+
+    @abstractmethod
+    def get_by_purchase_payment(self, payment):
         pass

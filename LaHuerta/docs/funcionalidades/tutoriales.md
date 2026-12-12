@@ -16,10 +16,10 @@ No incluye: datos de prueba ni modo "demo". Todo lo que se carga durante un tuto
 
 | Tutorial | Clave | Pantallas | Qué enseña |
 |---|---|---|---|
-| Clientes | `clients` | Clientes → Nuevo cliente | Alta de un cliente (con o sin lista de precios, con o sin dirección de entrega, con sus contactos) y, en el listado, cómo ver el detalle, editar y eliminar. |
+| Clientes | `clients` | Clientes → Nuevo cliente | Alta de un cliente (la dirección con el buscador de Google, con o sin lista de precios, con o sin dirección de entrega, con sus contactos) y, en el listado, cómo ver el detalle, editar y eliminar. |
 | Facturación | `bills` | Facturación → Nueva factura | Qué hay en Facturas y en Remitos, y cómo hacer una factura (precio de la lista o a mano según el cliente). |
 | Pagos de Clientes | `client-payments` | Pagos de Clientes → Nuevo pago | Registrar un pago (con uno o varios cheques si es con cheque) y las acciones del listado, incluida Anular. |
-| Compras | `purchases` | Compras → Nueva compra → Carga simple | Diferencia entre carga simple y masiva, cargar una compra simple y las acciones del listado. |
+| Compras | `purchases` | Compras → Nueva compra → Carga simple o Carga masiva | Diferencia entre carga simple y masiva y dos caminos (DEV-158): se elige una de las dos y el tutorial sigue con esa. Cargar una compra simple, o una fila de la carga masiva, con el importe total (el paso del detalle de productos solo lo muestra, porque es opcional), y las acciones del listado (ver, editar y anular; desde DEV-159 una compra se anula en lugar de eliminarse). |
 | Vacíos | `empty-movements` | Vacíos → Nuevo movimiento → Carga de vacíos | Diferencia entre carga y devolución, cargar un movimiento (proveedor, fecha, comprobante y renglones) y las acciones del listado. |
 | Cheques emitidos | `own-checks` | Cheques emitidos → Nuevo cheque | Registrar un cheque propio (número, banco, importe y fechas, con la de depósito si es diferido) y, en el listado, cómo verlo, editarlo, cobrarlo o anularlo. |
 | Pagos de Compras | `purchase-payments` | Pagos de Compras → Nuevo pago | Proveedor, fecha, tipo de pago, cheques o importe, las compras que cubre el pago (reparto automático y lo que queda a cuenta) y las acciones del listado (ver, editar y anular). Desde DEV-150 es un solo formulario: ya no tiene los dos caminos de pago de compras y pago a cuenta. |
@@ -75,7 +75,7 @@ En el código de cada pantalla queda solo lo que conecta los pasos con ella: los
   1. Marcar los elementos de la pantalla con el atributo `data-tour`. Si un paso termina al guardar, la pantalla avisa con `emitTutorialEvent(evento, { id })` después de la respuesta exitosa (el evento va en `TUTORIAL_EVENTS`). Para el recorrido de las acciones del listado ya están los de la grilla (`grid-detail`, `grid-edit`, `grid-delete`, `grid-row`).
   2. Cargar el tutorial y sus pasos con una migración de datos de la app `tutorial` (referencia: `0002_tutoriales_iniciales`).
   3. Para ofrecerlo desde el Inicio, relacionarlo con una novedad (campo `tutorial`).
-- **Caminos alternativos** (ej. elegir entre "Pago de compras" y "Pago a cuenta"): los pasos de cada camino van uno después del otro en la migración, cada uno con su ruta.
+- **Caminos alternativos** (ej. elegir entre "Carga simple" y "Carga masiva" en Compras): los pasos de cada camino van uno después del otro en la migración, cada uno con su ruta.
   - El paso de la elección es de navegación (`avance` ruta) y su `ruta_destino` es la del primer camino; si el usuario va a la ruta de un paso posterior (el otro camino), el guía sigue desde ese paso.
   - El guardado de cada camino lleva `ruta_destino` (ej. el listado): después del evento, el guía sigue en el primer paso posterior de esa ruta y saltea lo que queda del otro camino.
   - Solo un paso de navegación salta hacia adelante; en cualquier otro paso, ir a otra pantalla deja el tutorial en pausa, como siempre.

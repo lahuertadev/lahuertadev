@@ -1,10 +1,9 @@
 from django.db.models import F, Q, Sum, DecimalField, Value
 from django.db.models.functions import Coalesce
 from .models import Compra
-from pago_compra.models import PagoCompra
 from .interfaces import IBuyRepository
 from pago_compra.constants import PaymentState
-from .constants import LIST_STATUS_PAID, LIST_STATUS_UNPAID
+from .constants import BuyState, LIST_STATUS_CANCELLED, LIST_STATUS_PAID, LIST_STATUS_UNPAID
 
 
 def _annotate_payments(qs):
@@ -24,7 +23,16 @@ class BuyRepository(IBuyRepository):
 
     def get_all(self, proveedor_id=None, fecha_desde=None, fecha_hasta=None,
                 importe_min=None, importe_max=None, supplier=None, payment_status=None):
-        qs = _annotate_payments(Compra.objects.select_related('proveedor').prefetch_related('proveedor__contactos'))
+        qs = _annotate_payments(
+            Compra.objects
+            .select_related('proveedor')
+            .prefetch_related('proveedor__contactos', 'payment_applications__pago_compra')
+        )
+
+        if payment_status == LIST_STATUS_CANCELLED:
+            qs = qs.filter(estado_compra=BuyState.ANULADA)
+        else:
+            qs = qs.filter(estado_compra=BuyState.VIGENTE)
 
         if proveedor_id:
             qs = qs.filter(proveedor_id=proveedor_id)
@@ -81,8 +89,8 @@ class BuyRepository(IBuyRepository):
         buy.save()
         return buy
 
-    def delete(self, buy):
-        buy.delete()
-
-    def get_applied_payments(self, buy):
-        return list(PagoCompra.objects.filter(purchase_applications__compra=buy).distinct().order_by('id'))
+    def update(self, buy, data):
+        for field, value in data.items():
+            setattr(buy, field, value)
+        buy.save(update_fields=list(data.keys()))
+        return buy

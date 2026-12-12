@@ -18,3 +18,6 @@ class OwnCheckNotAvailableException(Exception):
 
 class PaymentCancelBlockedException(Exception):
     pass
+
+class PaymentCancelledPurchaseException(Exception):
+    pass

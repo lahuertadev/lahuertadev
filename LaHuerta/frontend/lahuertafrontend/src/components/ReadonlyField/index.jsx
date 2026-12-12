@@ -1,6 +1,5 @@
 import React from 'react';
-import Tooltip from '@mui/material/Tooltip';
-import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
+import HelpIcon from '../HelpIcon';
 
 const readonlyCls = 'w-full bg-field-locked px-3 py-2.5 rounded-lg border border-field-locked-border text-sm text-on-surface-muted select-none cursor-not-allowed';
 const highlightCls = 'w-full px-3 py-2.5 rounded-lg border text-sm font-semibold select-none cursor-not-allowed bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/30 text-amber-700 dark:text-amber-400';
@@ -20,11 +19,7 @@ export default function ReadonlyField({ label, value, highlight = false, helpTex
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-1.5 mb-1.5">
         <span className="block text-[0.6875rem] font-bold text-on-surface-muted uppercase tracking-wider">{label}</span>
-        {helpText && (
-          <Tooltip title={helpText} placement="top" arrow>
-            <InfoOutlinedIcon aria-label={helpText} sx={{ fontSize: 14, color: '#9ca3af', cursor: 'help', '&:hover': { color: '#4a7bc4' } }} />
-          </Tooltip>
-        )}
+        {helpText && <HelpIcon text={helpText} />}
       </div>
       <div className={highlight ? highlightCls : readonlyCls}>{value || '—'}</div>
     </div>

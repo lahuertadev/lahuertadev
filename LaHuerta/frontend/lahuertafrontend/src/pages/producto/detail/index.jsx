@@ -13,27 +13,8 @@ import EditButton from '../../../components/EditButton';
 import { useToast } from '../../../context/ToastContext';
 import { extractErrorMessage } from '../../../utils/errors';
 import DeleteProductMessage from '../shared/DeleteProductMessage';
+import DetailSection, { DetailField } from '../../../components/DetailSection';
 
-const labelCls = 'block text-[0.6875rem] font-bold text-on-surface-muted uppercase tracking-wider mb-1.5';
-
-const SectionCard = ({ icon, title, children, cols = 3 }) => (
-  <section className="space-y-3">
-    <div className="flex items-center gap-2 px-1">
-      <span className="text-blue-lahuerta">{icon}</span>
-      <h2 className="text-base font-semibold text-on-surface">{title}</h2>
-    </div>
-    <div className={`bg-surface-card p-6 rounded-xl shadow-sm border border-border-subtle grid grid-cols-1 md:grid-cols-${cols} gap-6`}>
-      {children}
-    </div>
-  </section>
-);
-
-const Field = ({ label, value }) => (
-  <div className="flex flex-col gap-1">
-    <span className={labelCls}>{label}</span>
-    <span className="text-sm text-on-surface">{value || '—'}</span>
-  </div>
-);
 
 const ProductDetail = () => {
   const { id } = useParams();
@@ -113,17 +94,17 @@ const ProductDetail = () => {
       />
 
       {/* 1. Información General */}
-      <SectionCard icon={<Inventory2Icon sx={{ fontSize: 20 }} />} title="Información General">
-        <Field label="Producto" value={product.descripcion} />
-        <Field label="Categoría" value={product.categoria?.descripcion} />
-      </SectionCard>
+      <DetailSection icon={<Inventory2Icon sx={{ fontSize: 20 }} />} title="Información General">
+        <DetailField label="Producto" value={product.descripcion} />
+        <DetailField label="Categoría" value={product.categoria?.descripcion} />
+      </DetailSection>
 
       {/* 2. Presentación y Medidas */}
-      <SectionCard icon={<StraightenIcon sx={{ fontSize: 20 }} />} title="Presentación y Medidas">
-        <Field label="Tipo de Contenedor" value={product.tipo_contenedor?.descripcion} />
-        <Field label="Tipo de Unidad" value={product.tipo_unidad?.descripcion} />
-        {commercialField && <Field label={commercialField.label} value={commercialField.value} />}
-      </SectionCard>
+      <DetailSection icon={<StraightenIcon sx={{ fontSize: 20 }} />} title="Presentación y Medidas">
+        <DetailField label="Tipo de Contenedor" value={product.tipo_contenedor?.descripcion} />
+        <DetailField label="Tipo de Unidad" value={product.tipo_unidad?.descripcion} />
+        {commercialField && <DetailField label={commercialField.label} value={commercialField.value} />}
+      </DetailSection>
 
       {/* Acciones. En desktop: solo Editar (Volver va arriba; Eliminar está en la columna Acción del
           listado). En mobile el listado no tiene esa columna, así que acá van Eliminar, Editar y Volver. */}

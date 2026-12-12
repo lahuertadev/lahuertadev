@@ -1,12 +1,19 @@
 from django.db import transaction
 from django.db.models import Sum
+from django.utils import timezone
 from decimal import Decimal
 from .interfaces import IBuyRepository
-from .exceptions import BuyNotFoundException, BuySupplierChangeBlockedException, BuyWithPaymentsException
+from .exceptions import (
+    BuyCancelBlockedException,
+    BuyEditBlockedException,
+    BuyNotFoundException,
+    BuySupplierChangeBlockedException,
+)
 from compra_producto.interfaces import IBuyProductRepository
-from proveedor.interfaces import ISupplierRepository
+from proveedor.constants import AccountMovementType
+from proveedor.service import SupplierAccountService
 from pago_compra.constants import PaymentState
-from .constants import PAYMENT_STATUS_PAID, PAYMENT_STATUS_PARTIAL, PAYMENT_STATUS_PENDING
+from .constants import BuyState, PAYMENT_STATUS_PAID, PAYMENT_STATUS_PARTIAL, PAYMENT_STATUS_PENDING
 
 
 class BuyService:
@@ -15,19 +22,19 @@ class BuyService:
         self,
         buy_repository: IBuyRepository,
         buy_product_repository: IBuyProductRepository,
-        supplier_repository: ISupplierRepository,
+        account_service: SupplierAccountService,
     ):
         self.buy_repository = buy_repository
         self.buy_product_repository = buy_product_repository
-        self.supplier_repository = supplier_repository
+        self.account_service = account_service
 
     @transaction.atomic
     def create_buy(self, data: dict):
-        products = data.pop('items')
+        products = data.pop('items', None) or []
         supplier = data['proveedor']
         sign = Decimal(str(data.get('senia', 0)))
 
-        amount = self._calculate_subtotal(products)
+        amount = self._calculate_subtotal(products) if products else Decimal(str(data['importe']))
 
         buy = self.buy_repository.create(
             proveedor=supplier,
@@ -36,20 +43,19 @@ class BuyService:
             senia=sign,
         )
 
-        self.buy_product_repository.create_products(buy, products)
+        if products:
+            self.buy_product_repository.create_products(buy, products)
 
-        # La CC refleja la deuda neta: importe total menos la seña ya abonada.
-        supplier.cuenta_corriente += amount - sign
-        self.supplier_repository.update_balance(supplier)
+        self.account_service.record_movement(
+            supplier, AccountMovementType.PURCHASE, amount - sign, buy.fecha, compra=buy,
+        )
 
         return buy
 
     def create_bulk_buys(self, buys: list[tuple[int, dict]]):
         '''
         Crea varias compras de forma independiente: cada una corre en su propia
-        transacción (create_buy), así una que falla no revierte las demás.
-        Recibe pares (index, data) y devuelve (created, failed) con esos mismos índices;
-        failed trae la excepción de cada compra para que la view la registre.
+        transacción (create_buy).
         '''
         created = []
         failed = []
@@ -67,6 +73,8 @@ class BuyService:
         compra = self.buy_repository.get_by_id(buy_id)
         if not compra:
             raise BuyNotFoundException('Compra no encontrada.')
+        if compra.estado_compra == BuyState.ANULADA:
+            raise BuyEditBlockedException('No se puede editar una compra anulada.')
 
         old_importe = compra.importe
         old_senia   = compra.senia
@@ -86,11 +94,16 @@ class BuyService:
 
         products = data.get('items', None)
 
-        if products is not None:
-            # Importe es siempre el total bruto de la factura (sin descontar seña).
+        # Importe es siempre el total bruto de la factura (sin descontar seña).
+        if products:
             new_importe = self._calculate_subtotal(products)
             compra.importe = new_importe
             self.buy_product_repository.replace_products(compra, products)
+        elif 'importe' in data:
+            # Solo el total: la compra deja de tener detalle de productos.
+            new_importe = Decimal(str(data['importe']))
+            compra.importe = new_importe
+            self.buy_product_repository.replace_products(compra, [])
         else:
             new_importe = old_importe
 
@@ -98,7 +111,7 @@ class BuyService:
 
         # _adjust_supplier_balance trabaja con deudas netas (importe - seña).
         self._adjust_supplier_balance(
-            old_proveedor, new_proveedor,
+            compra, old_proveedor, new_proveedor,
             old_importe - old_senia,
             new_importe - new_senia,
         )
@@ -109,50 +122,26 @@ class BuyService:
         return compra
 
     @transaction.atomic
-    def delete_buy(self, buy_id: int):
-        compra = self.buy_repository.get_by_id(buy_id)
-        if not compra:
+    def cancel_buy(self, buy_id: int, reason: str):
+        '''
+        Anula la compra: descuenta su deuda neta (importe menos seña) de la CC del proveedor y la deja como registro, con la fecha y el motivo. Los pagos que la cubren no se tocan: los pagos vigentes pasan a quedar a cuenta.
+        '''
+        buy = self.buy_repository.get_by_id(buy_id)
+        if not buy:
             raise BuyNotFoundException('Compra no encontrada.')
+        if buy.estado_compra == BuyState.ANULADA:
+            raise BuyCancelBlockedException('La compra ya está anulada.')
 
-        payments = self.buy_repository.get_applied_payments(compra)
-        if payments:
-            raise BuyWithPaymentsException(self._payments_block_message(payments))
+        self.account_service.record_movement(
+            buy.proveedor, AccountMovementType.PURCHASE_CANCEL, -(buy.importe - buy.senia),
+            timezone.localdate(), compra=buy,
+        )
 
-        proveedor = compra.proveedor
-
-        # Revertir solo la deuda neta que se había acreditado al crear la compra.
-        proveedor.cuenta_corriente -= (compra.importe - compra.senia)
-        self.supplier_repository.update_balance(proveedor)
-
-        # Eliminación de ítems automática por CASCADE
-        self.buy_repository.delete(compra)
-
-    @staticmethod
-    def _payments_block_message(payments) -> str:
-        '''
-        Por qué no se puede eliminar una compra con pagos (DEV-150): un pago, aunque esté anulado,
-        conserva sus compras como registro. A un pago vigente se le puede destildar la compra;
-        a uno anulado no, así que con un pago anulado la compra ya no se puede eliminar.
-        '''
-        def numbers(items):
-            labels = [f'N° {payment.id:08d}' for payment in items]
-            return labels[0] if len(labels) == 1 else ', '.join(labels[:-1]) + ' y ' + labels[-1]
-
-        current = [p for p in payments if p.estado_pago != PaymentState.ANULADO]
-        cancelled = [p for p in payments if p.estado_pago == PaymentState.ANULADO]
-        message = 'No se puede eliminar la compra porque '
-        if current:
-            message += f"la cubre el pago {numbers(current)}" if len(current) == 1 else f"la cubren los pagos {numbers(current)}"
-            if cancelled:
-                message += f", y el pago anulado {numbers(cancelled)} la conserva como registro." if len(cancelled) == 1 \
-                    else f", y los pagos anulados {numbers(cancelled)} la conservan como registro."
-            else:
-                message += '. Editá el pago y destildá la compra para poder eliminarla.' if len(current) == 1 \
-                    else '. Editá esos pagos y destildá la compra para poder eliminarla.'
-        else:
-            message += f"el pago anulado {numbers(cancelled)} la conserva como registro." if len(cancelled) == 1 \
-                else f"los pagos anulados {numbers(cancelled)} la conservan como registro."
-        return message
+        return self.buy_repository.update(buy, {
+            'estado_compra': BuyState.ANULADA,
+            'fecha_anulacion': timezone.localdate(),
+            'motivo_anulacion': reason,
+        })
 
     @staticmethod
     def _calculate_total_paid(buy) -> Decimal:
@@ -184,8 +173,10 @@ class BuyService:
     @staticmethod
     def calculate_outstanding_balance(buy) -> Decimal:
         '''
-        Calcula el saldo pendiente. Nunca retorna negativo.
+        Calcula el saldo pendiente. Nunca retorna negativo; una compra anulada no tiene saldo.
         '''
+        if buy.estado_compra == BuyState.ANULADA:
+            return Decimal('0')
 
         balance = Decimal(str(buy.importe)) - BuyService._calculate_total_paid(buy)
         return max(balance, Decimal('0'))
@@ -200,20 +191,14 @@ class BuyService:
             for product in products
         )
 
-    def _adjust_supplier_balance(self, old_proveedor, new_proveedor, old_debt: Decimal, new_debt: Decimal) -> None:
-        proveedor_changed = old_proveedor != new_proveedor
-        debt_changed = old_debt != new_debt
+    def _adjust_supplier_balance(self, buy, old_proveedor, new_proveedor, old_debt: Decimal, new_debt: Decimal) -> None:
+        '''Registra la edición en la CC: la diferencia, o la deuda entera en cada proveedor si cambió.'''
+        today = timezone.localdate()
+        edit = AccountMovementType.PURCHASE_EDIT
 
-        if proveedor_changed:
-            old_proveedor.cuenta_corriente -= old_debt
-            self.supplier_repository.update_balance(old_proveedor)
-
-            new_proveedor.cuenta_corriente += new_debt
-            self.supplier_repository.update_balance(new_proveedor)
-
+        if old_proveedor != new_proveedor:
+            self.account_service.record_movement(old_proveedor, edit, -old_debt, today, compra=buy)
+            self.account_service.record_movement(new_proveedor, edit, new_debt, today, compra=buy)
             return
 
-        if debt_changed:
-            difference = new_debt - old_debt
-            old_proveedor.cuenta_corriente += difference
-            self.supplier_repository.update_balance(old_proveedor)
+        self.account_service.record_movement(old_proveedor, edit, new_debt - old_debt, today, compra=buy)

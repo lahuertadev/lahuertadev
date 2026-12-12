@@ -49,9 +49,6 @@ urlpatterns = [
     path('api/', include('pago_compra.urls')),
     path('api/', include('movimiento_vacio.urls')),
     path('api/', include('tipo_venta.urls')),
-    path('api/', include('localidad.urls')),
-    path('api/', include('provincia.urls')),
-    path('api/', include('municipio.urls')),
     path('api/', include('novedad.urls')),
     path('api/', include('tutorial.urls')),
 ]
