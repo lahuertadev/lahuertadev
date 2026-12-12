@@ -53,6 +53,8 @@ services:
       args:
         REACT_APP_API_BASE_URL: https://lahuerta-app.com/api
         REACT_APP_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+        REACT_APP_GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY}
+        REACT_APP_GOOGLE_MAPS_MAP_ID: ${GOOGLE_MAPS_MAP_ID}
     restart: unless-stopped
     networks:
       - lahuerta_network
