@@ -1,7 +1,7 @@
 from datetime import date, timedelta
 from django.db import migrations
 
-PUBLISHED_AT = date(2026, 12, 15)
+PUBLISHED_AT = date(2026, 12, 12)
 TITLE = 'El saldo del proveedor antes y después de cada compra y pago'
 
 

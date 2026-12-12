@@ -1,7 +1,7 @@
 from datetime import date, timedelta
 from django.db import migrations
 
-PUBLISHED_AT = date(2026, 12, 10)
+PUBLISHED_AT = date(2026, 12, 12)
 TITLE = 'Las compras ahora se anulan en lugar de eliminarse'
 
 
