@@ -59,6 +59,15 @@ class TestPurchasePaymentRepository:
         assert self._applied(payment) == sorted([(self.buy.id, Decimal('1000.00')), (other_buy.id, Decimal('2000.00'))])
         assert set(self.buy.pagocompra_set.all()) == {payment}
 
+    def test_replace_purchase_applications_deja_las_imputaciones_en_el_historial(self):
+        '''Se crean en bloque: igual tienen que quedar en la auditoría (DEV-156).'''
+        payment = self._create(self.supplier, amount=Decimal('1000.00'))
+
+        self.repo.replace_purchase_applications(payment, [(self.buy, Decimal('1000.00'))])
+
+        history = ImputacionPago.history.filter(pago_compra_id=payment.id, history_type='+')
+        assert [(record.compra_id, record.importe) for record in history] == [(self.buy.id, Decimal('1000.00'))]
+
     def test_replace_purchase_applications_reemplaza_las_anteriores(self):
         other_buy = make_purchase(proveedor=self.supplier)
         payment = self._create(self.supplier, buy=self.buy)
