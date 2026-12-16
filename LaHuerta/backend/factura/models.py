@@ -1,4 +1,5 @@
 from django.db import models
+from simple_history.models import HistoricalRecords
 from tipo_factura.models import TipoFactura
 from cliente.models import Cliente
 
@@ -17,6 +18,8 @@ class Factura(models.Model):
 
     def __str__(self):
         return f'{self.fecha} (Total: {self.total})'
+
+    history = HistoricalRecords(table_name='factura_historial')
 
     class Meta:
         db_table = 'factura' 

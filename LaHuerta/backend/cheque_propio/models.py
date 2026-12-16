@@ -1,4 +1,5 @@
 from django.db import models
+from simple_history.models import HistoricalRecords
 from banco.models import Banco
 
 
@@ -24,6 +25,8 @@ class OwnCheck(models.Model):
 
     def __str__(self):
         return f'Cheque Propio N°{self.numero} ({self.banco.descripcion})'
+
+    history = HistoricalRecords(table_name='cheque_propio_historial')
 
     class Meta:
         db_table = 'cheque_propio'

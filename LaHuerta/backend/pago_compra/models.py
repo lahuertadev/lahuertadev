@@ -1,4 +1,5 @@
 from django.db import models
+from simple_history.models import HistoricalRecords
 from compra.models import Compra
 from proveedor.models import Proveedor
 from tipo_pago.models import TipoPago
@@ -18,6 +19,8 @@ class PagoCompra(models.Model):
     fecha_pago = models.DateField()
     compras = models.ManyToManyField(Compra,through='ImputacionPago',blank=True)
 
+    history = HistoricalRecords(table_name='pago_compra_historial')
+
     class Meta:
         db_table = 'pago_compra'
 
@@ -33,6 +36,8 @@ class ImputacionPago(models.Model):
     pago_compra = models.ForeignKey(PagoCompra, on_delete=models.CASCADE, related_name='purchase_applications')
     compra = models.ForeignKey(Compra, on_delete=models.CASCADE, related_name='payment_applications')
     importe = models.DecimalField(max_digits=10, decimal_places=2)
+
+    history = HistoricalRecords(table_name='imputacion_pago_historial')
 
     class Meta:
         db_table = 'imputacion_pago'
@@ -50,6 +55,8 @@ class PagoCompraChequePropio(models.Model):
     cheque_propio = models.ForeignKey('cheque_propio.OwnCheck', on_delete=models.PROTECT, related_name='payment_uses')
     importe = models.DecimalField(max_digits=10, decimal_places=2)
 
+    history = HistoricalRecords(table_name='pago_compra_cheque_propio_historial')
+
     class Meta:
         db_table = 'pago_compra_cheque_propio'
         constraints = [
@@ -65,6 +72,8 @@ class PagoCompraCheque(models.Model):
     pago_compra = models.ForeignKey(PagoCompra, on_delete=models.CASCADE, related_name='client_check_uses')
     cheque = models.ForeignKey('cheque.Cheque', on_delete=models.PROTECT, related_name='purchase_payment_uses')
     importe = models.DecimalField(max_digits=10, decimal_places=2)
+
+    history = HistoricalRecords(table_name='pago_compra_cheque_historial')
 
     class Meta:
         db_table = 'pago_compra_cheque'

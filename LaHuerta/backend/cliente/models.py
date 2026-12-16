@@ -1,4 +1,5 @@
 from django.db import models
+from simple_history.models import HistoricalRecords
 from tipo_condicion_iva.models import TipoCondicionIva
 from lista_precios.models import ListaPrecios
 from .constants import (
@@ -41,6 +42,8 @@ class Direccion(models.Model):
     def __str__(self):
         return self.direccion_formateada
 
+    history = HistoricalRecords(table_name='direccion_historial')
+
     class Meta:
         db_table = 'direccion'
 
@@ -60,6 +63,8 @@ class Cliente(models.Model):
     direccion_entrega = models.OneToOneField(
         Direccion, on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
     )
+
+    history = HistoricalRecords(table_name='cliente_historial')
 
     class Meta:
         db_table = 'cliente'

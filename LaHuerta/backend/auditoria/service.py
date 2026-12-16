@@ -1,0 +1,132 @@
+from django.db import models
+from simple_history.models import DeletedObject
+
+from .constants import (
+    AUDITED_ENTITIES,
+    BOOLEAN_LABELS,
+    CHANGE_TYPES,
+    HISTORY_TYPE_CREATED,
+    HISTORY_TYPE_UPDATED,
+)
+from .exceptions import AuditEntityNotFoundException, AuditRecordNotFoundException
+
+
+class AuditService:
+    '''
+    Auditoría de un registro (DEV-156): quién y cuándo lo dio de alta, lo modificó por última vez y lo
+    anuló, y la lista de cambios con el valor anterior y el nuevo de cada campo.
+    Lo cargado antes de DEV-156 no tiene historial: esos datos quedan en None ("Sin registro").
+    '''
+
+    def __init__(self, audit_repository):
+        self.audit_repository = audit_repository
+
+    def get_audit_trail(self, entity, pk):
+        config = AUDITED_ENTITIES.get(entity)
+        if not config:
+            raise AuditEntityNotFoundException('La entidad no tiene auditoría.')
+
+        model = self.audit_repository.get_model(config['model'])
+        records = self.audit_repository.get_history(model, pk)
+        if not records and not self.audit_repository.record_exists(model, pk):
+            raise AuditRecordNotFoundException('Registro no encontrado.')
+
+        changes = self._build_changes(model, records)
+        created = next((change for change in changes if change['type'] == CHANGE_TYPES[HISTORY_TYPE_CREATED][0]), None)
+        updated = next((change for change in reversed(changes) if change['type'] == CHANGE_TYPES[HISTORY_TYPE_UPDATED][0]), None)
+        cancelled = self._find_cancellation(records, config.get('cancel_field'), config.get('cancel_value'))
+
+        return {
+            'created_by': created['user'] if created else None,
+            'created_at': created['date'] if created else None,
+            'updated_by': updated['user'] if updated else None,
+            'updated_at': updated['date'] if updated else None,
+            'cancelled_by': self._user_name(cancelled.history_user) if cancelled else None,
+            'cancelled_at': cancelled.history_date if cancelled else None,
+            'changes': list(reversed(changes)),
+        }
+
+    def _build_changes(self, model, records):
+        '''
+        Cambios de la más vieja a la más nueva. Una modificación sin diferencias con la versión anterior
+        (un guardado que no cambió nada) no se lista. La primera versión de un registro anterior a DEV-156
+        es una modificación sin versión anterior: se lista sin el detalle de los campos.
+        '''
+        changes = []
+        previous = None
+        for record in records:
+            fields = []
+            if record.history_type == HISTORY_TYPE_UPDATED and previous is not None:
+                delta = record.diff_against(previous, foreign_keys_are_objs=True)
+                fields = [self._field_change(model, change) for change in delta.changes]
+                if not fields:
+                    previous = record
+                    continue
+
+            change_type, type_label = CHANGE_TYPES[record.history_type]
+            changes.append({
+                'id': record.history_id,
+                'date': record.history_date,
+                'user': self._user_name(record.history_user),
+                'type': change_type,
+                'type_label': type_label,
+                'reason': record.history_change_reason or None,
+                'fields': fields,
+            })
+            previous = record
+        return changes
+
+    def _find_cancellation(self, records, cancel_field, cancel_value):
+        '''
+        La versión en la que el registro pasó a anulado, si sigue anulado. Se compara el texto del valor
+        para que también sirva con un estado que es FK (el __str__ de EstadoCheque es su descripción).
+        '''
+        if not cancel_field:
+            return None
+
+        cancellation = None
+        was_cancelled = False
+        for record in records:
+            value = getattr(record, cancel_field)
+            is_cancelled = value is not None and str(value) == str(cancel_value)
+            if is_cancelled and not was_cancelled:
+                cancellation = record
+            elif not is_cancelled:
+                cancellation = None
+            was_cancelled = is_cancelled
+        return cancellation
+
+    def _field_change(self, model, change):
+        field = model._meta.get_field(change.field)
+        return {
+            'field': change.field,
+            'label': self._field_label(field),
+            'old': self._display_value(field, change.old),
+            'new': self._display_value(field, change.new),
+        }
+
+    @staticmethod
+    def _field_label(field):
+        label = str(field.verbose_name)
+        return label[:1].upper() + label[1:]
+
+    @staticmethod
+    def _display_value(field, value):
+        '''El valor como lo ve el usuario: la etiqueta de una opción, Sí/No, el nombre de una relación.'''
+        if value is None or value == '':
+            return None
+        if isinstance(value, DeletedObject):
+            return f'Registro borrado (id {value.pk})'
+        if field.choices:
+            return str(dict(field.flatchoices).get(value, value))
+        if isinstance(field, models.BooleanField):
+            return BOOLEAN_LABELS[bool(value)]
+        if hasattr(value, 'isoformat'):
+            return value.isoformat()
+        return str(value)
+
+    @staticmethod
+    def _user_name(user):
+        if user is None:
+            return None
+        return user.get_full_name() or user.username
