@@ -1,4 +1,5 @@
 from django.db.models import Q
+from simple_history.utils import bulk_create_with_history
 from .models import MovimientoVacio, MovimientoVacioContenedor
 from .interfaces import IEmptyMovementRepository
 
@@ -54,7 +55,7 @@ class EmptyMovementRepository(IEmptyMovementRepository):
         movement.delete()
 
     def create_containers(self, movement, containers):
-        MovimientoVacioContenedor.objects.bulk_create([
+        bulk_create_with_history([
             MovimientoVacioContenedor(
                 movimiento_vacio=movement,
                 tipo_contenedor=container['tipo_contenedor'],
@@ -62,7 +63,7 @@ class EmptyMovementRepository(IEmptyMovementRepository):
                 precio_unitario=container['precio_unitario'],
             )
             for container in containers
-        ])
+        ], MovimientoVacioContenedor)
 
     def replace_containers(self, movement, containers):
         MovimientoVacioContenedor.objects.filter(movimiento_vacio=movement).delete()

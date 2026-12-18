@@ -1,4 +1,5 @@
 from django.db import models
+from simple_history.models import HistoricalRecords
 from cliente.models import Cliente
 from tipo_pago.models import TipoPago
 from .constants import PaymentState
@@ -16,6 +17,8 @@ class PagoCliente(models.Model):
 
     def __str__(self):
         return f'Pago de {self.cliente.razon_social} — ${self.importe} ({self.fecha_pago})'
+
+    history = HistoricalRecords(table_name='pago_cliente_historial')
 
     class Meta:
         db_table = 'pago_cliente'

@@ -35,6 +35,7 @@ export const breadcrumbsMap = {
   '/check':            [HOME, { label: 'Cheques' }],
   '/own-check':        [HOME, PROVEEDORES, { label: 'Cheques emitidos' }],
   '/user':             [HOME, { label: 'Usuarios' }],
+  '/audit':            [HOME, { label: 'Auditoría' }],
   '/news':             [HOME, { label: 'Novedades' }],
   '/tutorials':        [HOME, { label: 'Tutoriales' }],
 };
