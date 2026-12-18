@@ -10,3 +10,10 @@ def test_audit_detail_url():
     match = resolve(url)
     assert match.func.cls is AuditViewSet
     assert match.kwargs == {'entity': 'buy', 'pk': 5}
+
+
+def test_audit_list_url():
+    url = reverse('audit-list')
+
+    assert url == '/api/audit/'
+    assert resolve(url).func.cls is AuditViewSet

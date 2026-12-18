@@ -7,8 +7,11 @@ import pytest
 from simple_history.models import DeletedObject
 
 from auditoria.exceptions import AuditEntityNotFoundException, AuditRecordNotFoundException
+from auditoria.constants import AUDIT_LIST_LIMIT, AUDITED_ENTITIES
 from auditoria.service import AuditService
 from cheque.models import Cheque
+from compra.models import Compra
+from gasto.models import Gasto
 from core.tests.mocks import mock_user
 from pago_compra.models import PagoCompra
 from tipo_pago.models import TipoPago
@@ -125,6 +128,7 @@ def test_record_loaded_before_the_audit_has_no_data(service, repository):
     trail = service.get_audit_trail('purchase-payment', 42)
 
     assert trail == {
+        'entity_label': 'Pagos de compras', 'record_label': None,
         'created_by': None, 'created_at': None,
         'updated_by': None, 'updated_at': None,
         'cancelled_by': None, 'cancelled_at': None,
@@ -317,3 +321,194 @@ def test_first_version_of_an_old_record_is_a_modification_without_detail(service
     assert trail['created_by'] is None
     assert trail['updated_by'] == 'Marta Gómez'
     assert trail['changes'][0]['fields'] == []
+
+
+
+# ── Listado general ────────────────────────────────────────────────────────────
+
+def _list_record(history_id, day, history_type='~', user=None, cancelled=None, **values):
+    '''Versión del historial como la devuelve get_changes; audit_cancelled solo si la entidad se anula.'''
+    data = dict(history_id=history_id, history_type=history_type, history_date=_date(day), history_user=user, id=7)
+    if cancelled is not None:
+        data['audit_cancelled'] = cancelled
+    data.update(values)
+    return SimpleNamespace(**data)
+
+
+@pytest.fixture
+def list_repository():
+    repository = Mock()
+    repository.get_model.side_effect = lambda label: {'compra.Compra': Compra, 'gasto.Gasto': Gasto}.get(label, Gasto)
+    repository.get_changes.return_value = []
+    return repository
+
+
+@pytest.fixture
+def list_service(list_repository):
+    return AuditService(audit_repository=list_repository)
+
+
+def test_list_unknown_entity_raises(list_service):
+    with pytest.raises(AuditEntityNotFoundException):
+        list_service.list_changes(entity='nope')
+
+
+def test_list_queries_every_audited_entity_with_its_cancellation(list_service, list_repository):
+    list_service.list_changes(date_from='desde', date_to='hasta', user=3, change_type='updated')
+
+    calls = {call.args[0] for call in list_repository.get_model.call_args_list}
+    assert calls == {config['model'] for config in AUDITED_ENTITIES.values()}
+    kwargs = [call.kwargs for call in list_repository.get_changes.call_args_list]
+    assert all(
+        (k['date_from'], k['date_to'], k['user'], k['change_type'], k['limit']) == ('desde', 'hasta', 3, 'updated', AUDIT_LIST_LIMIT)
+        for k in kwargs
+    )
+    assert {(k['cancel_lookup'], k['cancel_value']) for k in kwargs} >= {
+        ('estado_compra', 'ANULADA'),
+        ('estado__descripcion', 'ANULADO'),
+        (None, None),
+    }
+
+
+def test_list_of_one_entity_only_queries_that_entity(list_service, list_repository):
+    list_service.list_changes(entity='buy')
+
+    list_repository.get_model.assert_called_once_with('compra.Compra')
+    assert list_repository.get_changes.call_count == 1
+
+
+def test_list_merges_the_entities_newest_first_up_to_the_limit(list_service, list_repository, monkeypatch):
+    monkeypatch.setattr('auditoria.service.AUDIT_LIST_LIMIT', 2)
+    per_model = {
+        Compra: [_list_record(5, day=10, fecha=datetime.date(2026, 12, 1))],
+        Gasto: [_list_record(9, day=12, fecha=datetime.date(2026, 12, 2)), _list_record(3, day=8, fecha=datetime.date(2026, 12, 2))],
+    }
+    list_repository.get_changes.side_effect = lambda model, **kwargs: per_model.get(model, [])
+    monkeypatch.setattr('auditoria.service.AUDITED_ENTITIES', {
+        'buy': AUDITED_ENTITIES['buy'], 'expense': AUDITED_ENTITIES['expense'],
+    })
+
+    changes = list_service.list_changes()
+
+    assert [(change['entity'], change['change_id']) for change in changes] == [('expense', 9), ('buy', 5)]
+
+
+def test_list_item_has_the_section_the_record_and_the_type(list_service, list_repository):
+    marta = _user('Marta', 'Gómez')
+    list_repository.get_changes.return_value = [
+        _list_record(41, day=15, user=marta, cancelled=False, id=12, fecha=datetime.date(2026, 12, 5)),
+    ]
+
+    change = list_service.list_changes(entity='buy')[0]
+
+    assert change == {
+        'id': 'buy-41',
+        'change_id': 41,
+        'date': _date(15),
+        'user': 'Marta Gómez',
+        'entity': 'buy',
+        'entity_label': 'Compras',
+        'record_id': 12,
+        'record_label': 'Compra N.º 12 del 05/12/2026',
+        'type': 'updated',
+        'type_label': 'Modificación',
+    }
+
+
+@pytest.mark.parametrize('history_type, cancelled, expected', [
+    ('+', False, ('created', 'Alta')),
+    ('~', False, ('updated', 'Modificación')),
+    ('~', True, ('cancelled', 'Anulación')),
+    ('-', False, ('deleted', 'Baja')),
+])
+def test_list_item_type(list_service, list_repository, history_type, cancelled, expected):
+    list_repository.get_changes.return_value = [
+        _list_record(1, day=1, history_type=history_type, cancelled=cancelled, fecha=datetime.date(2026, 12, 1)),
+    ]
+
+    change = list_service.list_changes(entity='buy')[0]
+
+    assert (change['type'], change['type_label']) == expected
+
+
+def test_list_record_label_without_its_fields_uses_the_section_and_the_id(list_service, list_repository):
+    list_repository.get_changes.return_value = [_list_record(1, day=1, id=12, fecha=None)]
+
+    change = list_service.list_changes(entity='expense')[0]
+
+    assert change['record_label'] == 'Gastos · N.º 12'
+
+
+
+def test_trail_has_the_section_and_the_name_of_the_record_as_it_is_now(service, repository):
+    repository.get_history.return_value = [
+        _record(1, '+', day=1, id=7, fecha_pago=datetime.date(2026, 12, 1)),
+        _record(2, '~', day=2, id=7, fecha_pago=datetime.date(2026, 12, 2)),
+    ]
+
+    trail = service.get_audit_trail('purchase-payment', 7)
+
+    assert trail['entity_label'] == 'Pagos de compras'
+    assert trail['record_label'] == 'Pago N.º 7 del 02/12/2026'
+
+
+def test_trail_of_a_record_without_history_has_no_record_name(service, repository):
+    repository.get_history.return_value = []
+
+    trail = service.get_audit_trail('purchase-payment', 7)
+
+    assert trail['record_label'] is None
+
+
+
+# ── Versión inicial (registros anteriores a la auditoría) ──────────────────────
+
+BASELINE = 'Estado al iniciar la auditoría'
+
+
+def test_baseline_is_not_a_change_but_the_base_of_the_first_one(service, repository):
+    repository.get_history.return_value = [
+        _record(1, '+', day=1, reason=BASELINE, importe_abonado=Decimal('1000.00')),
+        _record(2, '~', day=2, user=_user('Juan', 'Pérez'), importe_abonado=Decimal('1500.00')),
+    ]
+
+    trail = service.get_audit_trail('purchase-payment', 7)
+
+    assert trail['created_by'] is None and trail['created_at'] is None
+    assert [(c['id'], c['type'], c['first_recorded']) for c in trail['changes']] == [(2, 'updated', False)]
+    assert trail['changes'][0]['fields'] == [
+        {'field': 'importe_abonado', 'label': 'Importe abonado', 'old': '1000.00', 'new': '1500.00'},
+    ]
+
+
+def test_record_already_cancelled_at_the_baseline_has_no_cancellation(service, repository):
+    repository.get_history.return_value = [
+        _record(1, '+', day=1, reason=BASELINE, estado_pago='ANULADO'),
+    ]
+
+    trail = service.get_audit_trail('purchase-payment', 7)
+
+    assert trail['cancelled_by'] is None and trail['changes'] == []
+
+
+def test_first_change_without_baseline_is_marked_as_first_recorded(service, repository):
+    repository.get_history.return_value = [
+        _record(1, '~', day=1, user=_user('Juan', 'Pérez')),
+        _record(2, '~', day=2, user=_user('Juan', 'Pérez'), importe_abonado=Decimal('1500.00')),
+    ]
+
+    changes = service.get_audit_trail('purchase-payment', 7)['changes']
+
+    assert [(c['id'], c['first_recorded'], c['fields'] == []) for c in changes] == [(2, False, False), (1, True, True)]
+
+
+def test_check_state_shows_the_text_of_its_screens(service, repository):
+    repository.get_model.return_value = Cheque
+    repository.get_history.return_value = [
+        _check_record(1, '+', day=1, state=_RelatedRecord('EN_CARTERA')),
+        _check_record(2, '~', day=2, state=_RelatedRecord('DEPOSITADO')),
+    ]
+
+    field = service.get_audit_trail('checks', 7)['changes'][0]['fields'][0]
+
+    assert (field['old'], field['new']) == ('En cartera', 'Depositado')
