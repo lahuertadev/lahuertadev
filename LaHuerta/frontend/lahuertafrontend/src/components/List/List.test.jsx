@@ -1,6 +1,6 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import axios from 'axios';
 import GenericList from '.';
 import { ToastProvider } from '../../context/ToastContext';
@@ -43,6 +43,20 @@ test('sin solapas el listado no las muestra y pide la URL sin parámetros', asyn
 
   await waitFor(() => expect(axios.get).toHaveBeenCalledWith(BASE_URL));
   expect(screen.queryByRole('tablist')).toBeNull();
+});
+
+test('sin filtros, recargar el listado (refreshKey) no rompe y vuelve a pedirlo', async () => {
+  const data = buildData({ filtersConfig: undefined });
+  const { rerender } = render(
+    <ToastProvider><MemoryRouter><GenericList data={data} refreshKey={0} /></MemoryRouter></ToastProvider>,
+  );
+  await waitFor(() => expect(axios.get).toHaveBeenCalledTimes(1));
+
+  rerender(<ToastProvider><MemoryRouter><GenericList data={data} refreshKey={1} /></MemoryRouter></ToastProvider>);
+
+  await waitFor(() => expect(axios.get).toHaveBeenCalledTimes(2));
+  expect(axios.get).toHaveBeenLastCalledWith(BASE_URL);
+  expect(screen.queryByText(/Error:/)).toBeNull();
 });
 
 test('con solapas muestra la primera activa y la manda como filtro', async () => {
@@ -148,4 +162,23 @@ test('las solapas manejadas por la pantalla no van al backend y avisan el cambio
 
   expect(onChange).toHaveBeenCalledWith(1);
   expect(axios.get).toHaveBeenCalledTimes(1);
+});
+
+test('al abrir el detalle de una fila, le pasa la fila en el state', async () => {
+  axios.get.mockResolvedValue({ data: [{ id: 5, name: 'Lechuga' }] });
+  const DetailProbe = () => <div>Detalle de {useLocation().state?.item?.name}</div>;
+  render(
+    <ToastProvider>
+      <MemoryRouter initialEntries={['/items']}>
+        <Routes>
+          <Route path="/items" element={<GenericList data={buildData({ fetchUrl: { baseUrl: BASE_URL, detailUrl: '/items/detail' }, showEdit: false, showDelete: false })} />} />
+          <Route path="/items/detail/:id" element={<DetailProbe />} />
+        </Routes>
+      </MemoryRouter>
+    </ToastProvider>,
+  );
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Ver detalle' }));
+
+  expect(await screen.findByText('Detalle de Lechuga')).toBeInTheDocument();
 });
