@@ -69,6 +69,8 @@ import EmptyMovementDetail from "./pages/movimiento_vacio/detail/EmptyMovementDe
 import ClientReport from "./pages/reporte";
 import UsersList from "./pages/usuario/list";
 import UserDetail from "./pages/usuario/detail/UserDetail";
+import AuditList from "./pages/auditoria/list";
+import AuditChangeDetail from "./pages/auditoria/detail/AuditChangeDetail";
 import Profile from "./pages/profile";
 import Login from "./pages/authentication/Login";
 import Register from "./pages/authentication/Register";
@@ -404,6 +406,22 @@ const router = createBrowserRouter([
         element: (
           <RequireRole roles={['superuser']}>
             <UserDetail />
+          </RequireRole>
+        ),
+      },
+      {
+        path: 'audit',
+        element: (
+          <RequireRole roles={['superuser']}>
+            <AuditList />
+          </RequireRole>
+        ),
+      },
+      {
+        path: 'audit/detail/:entity/:recordId/:changeId',
+        element: (
+          <RequireRole roles={['superuser']}>
+            <AuditChangeDetail />
           </RequireRole>
         ),
       },
