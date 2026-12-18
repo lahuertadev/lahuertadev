@@ -2,7 +2,9 @@ from django.db import models
 from simple_history.models import DeletedObject
 
 from .constants import (
+    AUDIT_LIST_LIMIT,
     AUDITED_ENTITIES,
+    CHANGE_TYPE_CANCELLED,
     BOOLEAN_LABELS,
     CHANGE_TYPES,
     HISTORY_TYPE_CREATED,
@@ -45,6 +47,62 @@ class AuditService:
             'cancelled_at': cancelled.history_date if cancelled else None,
             'changes': list(reversed(changes)),
         }
+
+    def list_changes(self, date_from=None, date_to=None, user=None, entity=None, change_type=None):
+        '''
+        Listado general de la auditoría: los cambios de todas las entidades auditadas (o de una), del
+        más nuevo al más viejo, con los filtros pedidos y hasta AUDIT_LIST_LIMIT cambios. Cada cambio
+        trae la sección y el nombre del registro; el detalle de los campos se pide con get_audit_trail.
+        '''
+        if entity and entity not in AUDITED_ENTITIES:
+            raise AuditEntityNotFoundException('La entidad no tiene auditoría.')
+
+        entities = {entity: AUDITED_ENTITIES[entity]} if entity else AUDITED_ENTITIES
+        changes = []
+        for key, config in entities.items():
+            model = self.audit_repository.get_model(config['model'])
+            cancel_field = config.get('cancel_field')
+            records = self.audit_repository.get_changes(
+                model,
+                date_from=date_from,
+                date_to=date_to,
+                user=user,
+                change_type=change_type,
+                cancel_lookup=config.get('cancel_lookup', cancel_field) if cancel_field else None,
+                cancel_value=config.get('cancel_value'),
+                limit=AUDIT_LIST_LIMIT,
+            )
+            changes.extend(self._list_item(key, config, model, record) for record in records)
+
+        changes.sort(key=lambda change: (change['date'], change['change_id']), reverse=True)
+        return changes[:AUDIT_LIST_LIMIT]
+
+    def _list_item(self, entity, config, model, record):
+        if getattr(record, 'audit_cancelled', False):
+            change_type, type_label = CHANGE_TYPE_CANCELLED
+        else:
+            change_type, type_label = CHANGE_TYPES[record.history_type]
+        record_id = getattr(record, model._meta.pk.attname)
+        return {
+            'id': f'{entity}-{record.history_id}',
+            'change_id': record.history_id,
+            'date': record.history_date,
+            'user': self._user_name(record.history_user),
+            'entity': entity,
+            'entity_label': config['label'],
+            'record_id': record_id,
+            'record_label': self._record_label(config, record, record_id),
+            'type': change_type,
+            'type_label': type_label,
+        }
+
+    @staticmethod
+    def _record_label(config, record, record_id):
+        '''El nombre del registro con los campos de la propia versión; si falta alguno, la sección y el id.'''
+        try:
+            return config['record_label'].format(**record.__dict__)
+        except (KeyError, ValueError, TypeError):
+            return f"{config['label']} · N.º {record_id}"
 
     def _build_changes(self, model, records):
         '''
