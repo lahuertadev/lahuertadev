@@ -1,6 +1,6 @@
 from django.apps import apps
 from django.db.models import BooleanField, Case, F, OuterRef, Q, Subquery, Value, When
-from .constants import HISTORY_TYPE_CREATED, HISTORY_TYPE_DELETED, HISTORY_TYPE_UPDATED
+from .constants import BASELINE_CHANGE_REASON, HISTORY_TYPE_CREATED, HISTORY_TYPE_DELETED, HISTORY_TYPE_UPDATED
 from .interfaces import IAuditRepository
 
 
@@ -30,7 +30,8 @@ class AuditRepository(IAuditRepository):
         modificación que lo dejó anulado (el estado pasa a cancel_value y la versión anterior no lo
         tenía). La versión anterior sale de una subconsulta, en la misma consulta.
         '''
-        queryset = model.history.select_related('history_user')
+        # La versión inicial no es un cambio: no se lista, pero sí cuenta como versión anterior.
+        queryset = model.history.select_related('history_user').exclude(history_change_reason=BASELINE_CHANGE_REASON)
 
         if cancel_lookup:
             pk_field = model._meta.pk.attname

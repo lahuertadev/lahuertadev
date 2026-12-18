@@ -18,6 +18,26 @@ CHANGE_TYPES = {
 
 BOOLEAN_LABELS = {True: 'Sí', False: 'No'}
 
+# Motivo de la versión inicial que guarda la migración 0001_estado_inicial de cada registro que ya
+# existía al empezar la auditoría. No es un cambio: no se lista, pero es la base para comparar el
+# primer cambio real del registro.
+BASELINE_CHANGE_REASON = 'Estado al iniciar la auditoría'
+
+# Texto de valores que se guardan como código, por modelo y campo: el mismo que muestran sus pantallas.
+# Un valor que no está acá se muestra tal cual.
+VALUE_LABELS = {
+    'cheque.Cheque': {
+        'estado': {
+            'EN_CARTERA': 'En cartera',
+            'DEPOSITADO': 'Depositado',
+            'ACREDITADO': 'Acreditado',
+            'ENDOSADO': 'Endosado',
+            'RECHAZADO': 'Rechazado',
+            'ANULADO': 'Anulado',
+        },
+    },
+}
+
 
 # Tipo de cambio que el listado general distingue dentro de las modificaciones: la que deja el
 # registro anulado (el campo de estado pasa al valor de anulado).

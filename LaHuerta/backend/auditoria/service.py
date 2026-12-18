@@ -4,11 +4,13 @@ from simple_history.models import DeletedObject
 from .constants import (
     AUDIT_LIST_LIMIT,
     AUDITED_ENTITIES,
-    CHANGE_TYPE_CANCELLED,
+    BASELINE_CHANGE_REASON,
     BOOLEAN_LABELS,
+    CHANGE_TYPE_CANCELLED,
     CHANGE_TYPES,
     HISTORY_TYPE_CREATED,
     HISTORY_TYPE_UPDATED,
+    VALUE_LABELS,
 )
 from .exceptions import AuditEntityNotFoundException, AuditRecordNotFoundException
 
@@ -39,6 +41,8 @@ class AuditService:
         cancelled = self._find_cancellation(records, config.get('cancel_field'), config.get('cancel_value'))
 
         return {
+            'entity_label': config['label'],
+            'record_label': self._record_label(config, records[-1], pk) if records else None,
             'created_by': created['user'] if created else None,
             'created_at': created['date'] if created else None,
             'updated_by': updated['user'] if updated else None,
@@ -107,12 +111,18 @@ class AuditService:
     def _build_changes(self, model, records):
         '''
         Cambios de la más vieja a la más nueva. Una modificación sin diferencias con la versión anterior
-        (un guardado que no cambió nada) no se lista. La primera versión de un registro anterior a DEV-156
-        es una modificación sin versión anterior: se lista sin el detalle de los campos.
+        (un guardado que no cambió nada) no se lista. La versión inicial (BASELINE_CHANGE_REASON) tampoco:
+        es solo la base para comparar el primer cambio real. La primera versión de un registro anterior a
+        DEV-156 que no tiene versión inicial es una modificación sin versión anterior: se lista sin el
+        detalle de los campos y con first_recorded en True.
         '''
         changes = []
         previous = None
         for record in records:
+            if self._is_baseline(record):
+                previous = record
+                continue
+
             fields = []
             if record.history_type == HISTORY_TYPE_UPDATED and previous is not None:
                 delta = record.diff_against(previous, foreign_keys_are_objs=True)
@@ -129,10 +139,15 @@ class AuditService:
                 'type': change_type,
                 'type_label': type_label,
                 'reason': record.history_change_reason or None,
+                'first_recorded': record.history_type == HISTORY_TYPE_UPDATED and previous is None,
                 'fields': fields,
             })
             previous = record
         return changes
+
+    @staticmethod
+    def _is_baseline(record):
+        return record.history_change_reason == BASELINE_CHANGE_REASON
 
     def _find_cancellation(self, records, cancel_field, cancel_value):
         '''
@@ -147,7 +162,8 @@ class AuditService:
         for record in records:
             value = getattr(record, cancel_field)
             is_cancelled = value is not None and str(value) == str(cancel_value)
-            if is_cancelled and not was_cancelled:
+            # Un registro que ya estaba anulado en la versión inicial se anuló antes de la auditoría.
+            if is_cancelled and not was_cancelled and not self._is_baseline(record):
                 cancellation = record
             elif not is_cancelled:
                 cancellation = None
@@ -156,12 +172,17 @@ class AuditService:
 
     def _field_change(self, model, change):
         field = model._meta.get_field(change.field)
+        value_labels = VALUE_LABELS.get(model._meta.label, {}).get(change.field, {})
         return {
             'field': change.field,
             'label': self._field_label(field),
-            'old': self._display_value(field, change.old),
-            'new': self._display_value(field, change.new),
+            'old': self._labelled(value_labels, self._display_value(field, change.old)),
+            'new': self._labelled(value_labels, self._display_value(field, change.new)),
         }
+
+    @staticmethod
+    def _labelled(value_labels, value):
+        return value_labels.get(value, value)
 
     @staticmethod
     def _field_label(field):

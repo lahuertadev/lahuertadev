@@ -16,10 +16,13 @@ class AuditChangeSerializer(serializers.Serializer):
     type = serializers.CharField()
     type_label = serializers.CharField()
     reason = serializers.CharField(allow_null=True)
+    first_recorded = serializers.BooleanField()
     fields = AuditFieldChangeSerializer(many=True)
 
 
 class AuditTrailSerializer(serializers.Serializer):
+    entity_label = serializers.CharField()
+    record_label = serializers.CharField(allow_null=True)
     created_by = serializers.CharField(allow_null=True)
     created_at = serializers.DateTimeField(allow_null=True)
     updated_by = serializers.CharField(allow_null=True)
