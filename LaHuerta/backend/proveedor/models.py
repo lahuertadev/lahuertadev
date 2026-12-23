@@ -1,6 +1,7 @@
 from itertools import combinations
 
 from django.db import models
+from simple_history.models import HistoricalRecords
 from django.db.models import F, Q
 from mercado.models import Mercado
 from .constants import AccountMovementType, ORIGIN_FIELDS
@@ -15,6 +16,8 @@ class Proveedor(models.Model):
 
     def __str__(self):
         return f'{self.nombre} (Puesto: {self.puesto} - Nave:{self.nave})'
+
+    history = HistoricalRecords(table_name='proveedor_historial')
 
     class Meta:
         db_table = 'proveedor'
@@ -50,6 +53,8 @@ class MovimientoCuentaCorrienteProveedor(models.Model):
 
     def __str__(self):
         return f'{self.tipo} {self.importe} (Proveedor: {self.proveedor_id})'
+
+    history = HistoricalRecords(table_name='movimiento_cuenta_corriente_proveedor_historial')
 
     class Meta:
         db_table = 'movimiento_cuenta_corriente_proveedor'

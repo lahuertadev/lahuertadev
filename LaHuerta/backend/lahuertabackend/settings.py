@@ -27,6 +27,7 @@ INSTALLED_APPS = [
     # Thirs party libraries
     'corsheaders',
     'rest_framework',
+    'simple_history',
 
     # Project apps
     'autenticacion',
@@ -67,6 +68,7 @@ INSTALLED_APPS = [
     'novedad',
     'tutorial',
     'contacto',
+    'auditoria',
 ]
 
 MIDDLEWARE = [
@@ -76,6 +78,7 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware', #! Si no coincide la cookie y token, bloquea la solicitud. No llega ni al view. 
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'simple_history.middleware.HistoryRequestMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]

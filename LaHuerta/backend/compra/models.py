@@ -1,4 +1,5 @@
 from django.db import models
+from simple_history.models import HistoricalRecords
 from proveedor.models import Proveedor
 from .constants import BuyState, CANCEL_REASON_MAX_LENGTH
 
@@ -13,6 +14,8 @@ class Compra(models.Model):
 
     def __str__(self):
         return f'{self.fecha} (Proveedor: {self.proveedor})'
+
+    history = HistoricalRecords(table_name='compra_historial')
 
     class Meta:
         db_table = 'compra'

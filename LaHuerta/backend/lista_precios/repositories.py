@@ -1,3 +1,4 @@
+from simple_history.utils import bulk_update_with_history
 from .models import ListaPrecios
 from .interfaces import IPricesListRepository
 from lista_precios_producto.models import ListaPreciosProducto
@@ -56,10 +57,14 @@ class PricesListRepository(IPricesListRepository):
 
     def assign_to_clients(self, prices_list, client_ids):
         '''
-        Asigna la lista de precios a todos los clientes indicados en un único UPDATE
-        (si tenían otra lista, pasan a esta). Devuelve la cantidad de clientes actualizados.
+        Asigna la lista de precios a todos los clientes indicados (si tenían otra lista, pasan a esta),
+        en un único UPDATE que también deja el cambio en el historial de auditoría de cada cliente.
+        Devuelve la cantidad de clientes actualizados.
         '''
-        return Cliente.objects.filter(id__in=client_ids).update(lista_precios=prices_list)
+        clients = list(Cliente.objects.filter(id__in=client_ids))
+        for client in clients:
+            client.lista_precios = prices_list
+        return bulk_update_with_history(clients, Cliente, ['lista_precios'])
 
     def generate_unique_name(self, base_name):
         """

@@ -51,6 +51,7 @@ urlpatterns = [
     path('api/', include('tipo_venta.urls')),
     path('api/', include('novedad.urls')),
     path('api/', include('tutorial.urls')),
+    path('api/', include('auditoria.urls')),
 ]
 
 if settings.DEBUG:

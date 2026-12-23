@@ -21,3 +21,13 @@
     const date = new Date(Date.UTC(year, month - 1, day + days));
     return date.toISOString().slice(0, 10);
   };
+
+  //* Fecha y hora de un instante del backend (ISO con zona, ej. '2026-12-17T18:42:00-03:00') en la hora
+  //* local, como dd/mm/aaaa hh:mm.
+  export const formatDateTime = (isoString) => {
+    if (!isoString) return null;
+    const date = new Date(isoString);
+    if (Number.isNaN(date.getTime())) return null;
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  };

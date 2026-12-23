@@ -92,7 +92,7 @@ const GenericList = ({ data, onAdd, refreshKey }) => {
     setLoading(true);
     try {
       const queryParams = new URLSearchParams();
-      if (filters) {
+      if (filters && filtersConfig) {
         filtersConfig.forEach((filter) => {
           const raw = filters[filter.name];
           if (!raw) return;
@@ -208,8 +208,9 @@ const GenericList = ({ data, onAdd, refreshKey }) => {
     navigate(`${fetchUrl.editUrl}/${id}`, { state: { item } });
   };
 
+  // Como al editar, la fila viaja en el state: el detalle puede usarla mientras carga o si le falta algún dato.
   const handleDetail = fetchUrl.detailUrl
-    ? (id) => navigate(`${fetchUrl.detailUrl}/${id}`)
+    ? (id) => navigate(`${fetchUrl.detailUrl}/${id}`, { state: { item: rows.find((r) => r.id === id) } })
     : undefined;
 
   if (error) return <div className="p-8 text-red-500">Error: {error}</div>;
