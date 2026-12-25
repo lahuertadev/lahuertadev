@@ -13,10 +13,10 @@ import { formatLocality, formatStreet } from '../../../utils/address';
 
 const LA_HUERTA = {
   nombre: 'La Huerta',
-  propietario: 'de Walter Antúnez',
-  direccion: 'Nave 4 Puesto 16/18',
+  propietario: 'de Nicolás Sebastián Antúnez',
+  direccion: 'Mercado Central de Buenos Aires',
   email: 'nantunez@distribuidoralahuerta.com',
-  tel: '1160948301 / 1137958448',
+  tel: '11-3364-5235',
   condicion: 'IVA RESPONSABLE INSCRIPTO',
 };
 
@@ -27,6 +27,8 @@ const formatDateAR = (isoDate) => {
 };
 
 const ITEMS_PER_PAGE = 15;
+// Cada remito se imprime una vez por copia, cada una con su leyenda.
+const COPIES = ['ORIGINAL', 'DUPLICADO'];
 
 const BillPrintView = () => {
   const { id } = useParams();
@@ -73,8 +75,11 @@ const BillPrintView = () => {
       </div>
 
       {/* ══════════════════ REMITO ══════════════════ */}
-      {itemPages.map((pageItems, pageIdx) => (
-      <div key={pageIdx} className={`remito-sheet${pageIdx < itemPages.length - 1 ? ' remito-break' : ''}`}>
+      {COPIES.map((copy, copyIdx) => itemPages.map((pageItems, pageIdx) => (
+      <div
+        key={`${copy}-${pageIdx}`}
+        className={`remito-sheet${copyIdx < COPIES.length - 1 || pageIdx < itemPages.length - 1 ? ' remito-break' : ''}`}
+      >
       <div className="remito">
         {/* CABECERA */}
         <div className="remito-header">
@@ -98,7 +103,10 @@ const BillPrintView = () => {
 
           {/* Columna derecha: título + número + fecha */}
           <div className="remito-titulo-col">
-            <div className="remito-titulo">REMITO</div>
+            <div className="remito-titulo-row">
+              <span className="remito-copia">{copy}</span>
+              <div className="remito-titulo">REMITO</div>
+            </div>
             <div className="remito-numero">N° {serie} - {numero}</div>
             <div className="remito-fecha-box">
               <span className="remito-fecha-label">FECHA</span>
@@ -120,15 +128,9 @@ const BillPrintView = () => {
             <span className="remito-label">Domicilio:</span>
             <span className="remito-value remito-value-line">{formatStreet(cliente?.direccion)}</span>
           </div>
-          <div className="remito-receptor-row remito-receptor-row-split">
-            <div className="remito-receptor-left">
-              <span className="remito-label">Localidad:</span>
-              <span className="remito-value remito-value-line">{formatLocality(cliente?.direccion)}</span>
-            </div>
-            <div className="remito-receptor-right">
-              <span className="remito-label">Cliente N°:</span>
-              <span className="remito-value">{String(cliente?.id).padStart(6, '0')}</span>
-            </div>
+          <div className="remito-receptor-row">
+            <span className="remito-label">Localidad:</span>
+            <span className="remito-value remito-value-line">{formatLocality(cliente?.direccion)}</span>
           </div>
         </div>
 
@@ -146,14 +148,6 @@ const BillPrintView = () => {
             <span className="remito-label">C.U.I.T.:</span>
             <span className="remito-value">{cliente?.cuit}</span>
           </div>
-        </div>
-
-        {/* Ing. Brutos + Factura N° */}
-        <div className="remito-extra-row">
-          <span className="remito-label">Ing. Brutos:</span>
-          <span className="remito-value remito-value-line flex-1"></span>
-          <span className="remito-label ml-6">Factura N°:</span>
-          <span className="remito-value remito-value-line w-32"></span>
         </div>
 
         {/* Cond. de Venta */}
@@ -230,7 +224,7 @@ const BillPrintView = () => {
         </div>
       </div>
       </div>
-      ))}
+      )))}
     </div>
     </ThemeProvider>
   );

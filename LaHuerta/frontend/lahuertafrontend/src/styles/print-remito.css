@@ -212,25 +212,8 @@
     margin-top: 4px;
   }
 
-  .remito-receptor-row-split {
-    justify-content: space-between;
-    gap: 16px;
-  }
 
-  .remito-receptor-left {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex: 1;
-    min-width: 0;
-  }
 
-  .remito-receptor-right {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    white-space: nowrap;
-  }
 
   .remito-label {
     font-weight: 700;
@@ -310,16 +293,6 @@
   .remito-check-label {
     font-size: 10px;
     white-space: nowrap;
-  }
-
-  /* EXTRA */
-  .remito-extra-row {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    border-bottom: 1px solid #111;
-    padding: 5px 14px;
-    box-sizing: border-box;
   }
 
   /* COND. VENTA */
@@ -503,6 +476,22 @@
   break-after: page;
   page-break-after: always;
   margin-bottom: 24px;
+}
+
+/* ── Leyenda de la copia (ORIGINAL / DUPLICADO), en la fila del título ── */
+.remito-titulo-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.remito-copia {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  border: 1px solid #111;
+  padding: 2px 10px;
 }
 
 .remito-hoja-indicator {
@@ -745,25 +734,8 @@
       margin-top: 4px;
     }
   
-    .remito-receptor-row-split {
-      justify-content: space-between;
-      gap: 16px;
-    }
   
-    .remito-receptor-left {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex: 1;
-      min-width: 0;
-    }
   
-    .remito-receptor-right {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      white-space: nowrap;
-    }
   
     .remito-label {
       font-weight: 700;
@@ -845,26 +817,6 @@
     .remito-check-label {
       font-size: 10px;
       white-space: nowrap;
-    }
-  
-    /* EXTRA */
-    .remito-extra-row {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      border-bottom: 1px solid #111;
-      padding: 7px 22px !important;
-      box-sizing: border-box;
-      page-break-inside: avoid;
-      break-inside: avoid;
-    }
-  
-    .remito-extra-row .remito-value-line {
-      margin-right: 10px;
-    }
-  
-    .remito-extra-row .remito-label + .remito-value-line + .remito-label {
-      margin-left: 8px;
     }
   
     /* COND. VENTA */

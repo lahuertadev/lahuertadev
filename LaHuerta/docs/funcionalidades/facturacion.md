@@ -10,6 +10,7 @@ Gestionar la emisión de comprobantes comerciales: Remitos, Facturas electrónic
 - Creación de Notas de Crédito electrónicas asociadas a una Factura original
 - Actualización automática de la cuenta corriente del cliente
 - Vista de impresión para Facturas/ND/NC (con QR AFIP) y para Remitos
+- Impresión por copias: Facturas/ND/NC en Original, Duplicado y Triplicado; Remitos en Original y Duplicado. Cada copia repite todas las hojas del comprobante con su leyenda
 - Listado con tabs separadas (Facturas / Remitos) y filtros
 - Facturación con precio manual para clientes sin lista de precios
 
