@@ -63,6 +63,21 @@ class TestReportRepositoryGetBills:
         result = list(repo.get_bills(cliente.id, date(2025, 3, 1), date(2025, 3, 31)))
         assert len(result) == 2
 
+    def test_excluye_remito_ya_facturado(self, db_setup, repo):
+        cliente = db_setup['cliente']
+        delivery_note_type = make_bill_type(descripcion='Remito', abreviatura='R2', codigo_afip=None)
+        invoice_type = make_bill_type(descripcion='Factura A', abreviatura='A2', codigo_afip=1)
+
+        delivery_note = make_bill(cliente=cliente, tipo_factura=delivery_note_type, fecha=date(2025, 3, 5), total=Decimal('1000'))
+        invoice = make_bill(
+            cliente=cliente, tipo_factura=invoice_type, fecha=date(2025, 3, 5),
+            total=Decimal('1105'), factura_asociada=delivery_note,
+        )
+        pending_delivery_note = make_bill(cliente=cliente, tipo_factura=delivery_note_type, fecha=date(2025, 3, 6), total=Decimal('500'))
+
+        result = list(repo.get_bills(cliente.id, date(2025, 3, 1), date(2025, 3, 31)))
+        assert [bill.id for bill in result] == [invoice.id, pending_delivery_note.id]
+
 
 class TestReportRepositoryGetPayments:
     def test_retorna_pagos_del_cliente_en_rango(self, db_setup, repo):
