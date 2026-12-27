@@ -11,11 +11,15 @@ from .exceptions import (
     PriceNotFoundError,
     DebitNoteValidationError,
     CreditNoteValidationError,
+    DeliveryNoteInvoiceValidationError,
+    DeliveryNoteAlreadyInvoicedException,
     )
 from arca.service import ARCAService
 from arca.exceptions import WSAAAuthenticationError, WSFEEmissionError
 from decimal import Decimal, ROUND_HALF_UP
 from .constants import (
+    INVOICE_CODES,
+    NOTE_CODES,
     DEBIT_NOTE_CODES, 
     DEBIT_NOTE_TO_INVOICE_CODE, 
     CREDIT_NOTE_CODES, 
@@ -54,6 +58,16 @@ class BillService:
         if bill_type.codigo_afip in CREDIT_NOTE_CODES:
             self._validate_credit_note(bill_type, associated_bill)
 
+        # Una factura puede salir del remito del día: lo reemplaza en la cuenta corriente.
+        invoiced_delivery_note = None
+        if bill_type.codigo_afip in INVOICE_CODES and associated_bill:
+            self._validate_delivery_note_invoice(client, associated_bill)
+            invoiced_delivery_note = associated_bill
+        elif bill_type.codigo_afip not in NOTE_CODES and associated_bill:
+            raise DeliveryNoteInvoiceValidationError(
+                'Solo las facturas y las notas de débito o crédito pueden tener un comprobante asociado.'
+            )
+
         products_with_price = self._get_products_with_price(client, bill_type, products)
 
         subtotal = self._calculate_total_amount(products_with_price)
@@ -74,12 +88,15 @@ class BillService:
             client.cuenta_corriente -= total
         else:
             client.cuenta_corriente += total
+        if invoiced_delivery_note:
+            client.cuenta_corriente -= invoiced_delivery_note.total
         self.client_repository.update_balance(client)
 
         if bill_type.codigo_afip is not None:
             try:
+                # El remito no existe en ARCA: solo las ND y NC se informan con su factura.
                 cbte_asoc = None
-                if associated_bill:
+                if associated_bill and bill_type.codigo_afip in NOTE_CODES:
                     cbte_asoc = {
                         'tipo': associated_bill.tipo_factura.codigo_afip,
                         'nro': associated_bill.numero_comprobante,
@@ -117,6 +134,11 @@ class BillService:
         if bill.cae:
             raise BillAlreadyEmittedException(
                 'La factura ya fue emitida por AFIP y no puede modificarse.'
+            )
+
+        if bill.comprobantes_asociados.exists():
+            raise DeliveryNoteAlreadyInvoicedException(
+                'El remito ya fue facturado y no puede modificarse.'
             )
 
         old_total_amount = bill.total
@@ -158,6 +180,11 @@ class BillService:
         if bill.cae:
             raise BillAlreadyEmittedException(
                 'La factura ya fue emitida por AFIP y no puede eliminarse.'
+            )
+
+        if bill.comprobantes_asociados.exists():
+            raise DeliveryNoteAlreadyInvoicedException(
+                'El remito ya fue facturado y no puede eliminarse.'
             )
 
         if bill.pagofactura_set.exists():
@@ -206,6 +233,20 @@ class BillService:
             raise CreditNoteValidationError(
                 f'Tipo incompatible: una {bill_type.descripcion} solo puede asociarse '
                 f'a una Factura {letter}.'
+            )
+
+    def _validate_delivery_note_invoice(self, client, delivery_note):
+        if delivery_note.tipo_factura.codigo_afip is not None:
+            raise DeliveryNoteInvoiceValidationError(
+                'Una factura solo puede asociarse a un remito.'
+            )
+        if delivery_note.cliente_id != client.id:
+            raise DeliveryNoteInvoiceValidationError(
+                'El remito elegido es de otro cliente.'
+            )
+        if delivery_note.comprobantes_asociados.exists():
+            raise DeliveryNoteInvoiceValidationError(
+                'El remito elegido ya fue facturado.'
             )
 
     def _get_products_with_price(self, client, bill_type, products: list[dict]) -> list[dict]:
