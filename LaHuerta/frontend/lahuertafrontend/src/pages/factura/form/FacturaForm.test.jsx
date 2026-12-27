@@ -123,3 +123,22 @@ test('el remito no ofrece remito a facturar', async () => {
 
   await waitFor(() => expect(screen.queryByLabelText('Remito a facturar')).not.toBeInTheDocument());
 });
+
+test('el precio de la lista con fracción se muestra redondeado para arriba a la centena', async () => {
+  const defaultGet = axios.get.getMockImplementation();
+  axios.get.mockImplementation((url) => (
+    url === `${clientUrl}${CLIENT.id}/products-with-prices/`
+      ? Promise.resolve({ data: [{ producto: PRODUCT, tipo_venta: SALE_TYPE, precio: '1250.00' }] })
+      : defaultGet(url)
+  ));
+  renderForm();
+  await chooseClient();
+
+  const select = await deliveryNoteSelect();
+  await within(select).findByRole('option', { name: /Remito N°4/ });
+  fireEvent.change(select, { target: { value: String(PENDING_DELIVERY_NOTE.id) } });
+
+  expect(await screen.findByText('Pera')).toBeInTheDocument();
+  expect(screen.getAllByText(/1\.300,00/).length).toBeGreaterThan(0);
+  expect(screen.queryByText(/1\.250,00/)).not.toBeInTheDocument();
+});

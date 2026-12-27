@@ -232,14 +232,75 @@ def test_get_products_with_price_cliente_con_lista_usa_lista():
     price_repo.get_by_product_and_sale_type.assert_called_once()
 
 
+
+# ── Redondeo del precio unitario ───────────────────────────────────────────────
+
+@pytest.mark.parametrize('price, expected', [
+    (Decimal('2678.88'), Decimal('2700')),
+    (Decimal('4601'), Decimal('4700')),
+    (Decimal('744'), Decimal('800')),
+    (Decimal('2700'), Decimal('2700')),
+    (Decimal('2700.01'), Decimal('2800')),
+])
+def test_round_unit_price_redondea_para_arriba_a_la_centena(price, expected):
+    service, *_ = _make_service()
+
+    assert service._round_unit_price(price) == expected
+
+
+def test_get_products_with_price_remito_redondea_el_precio_de_la_lista():
+    service, _, __, ___, price_repo, ____ = _make_service()
+    price_repo.get_by_product_and_sale_type.return_value = mock_product_price(precio=Decimal('744'))
+    products = [{'producto': mock_product(), 'tipo_venta': mock_sale_type(), 'cantidad': Decimal('2')}]
+
+    result = service._get_products_with_price(mock_client(), mock_bill_type(codigo_afip=None), products)
+
+    assert result[0]['precio_aplicado'] == Decimal('800')
+
+
+def test_get_products_with_price_factura_redondea_el_precio_manual():
+    service, *_ = _make_service()
+    client = mock_client(lista_precios=None)
+    products = [{'producto': mock_product(), 'tipo_venta': mock_sale_type(), 'cantidad': Decimal('1'), 'precio_aplicado': Decimal('2678.88')}]
+
+    result = service._get_products_with_price(client, mock_bill_type(codigo_afip=1), products)
+
+    assert result[0]['precio_aplicado'] == Decimal('2700')
+
+
+@pytest.mark.parametrize('note_code', [3, 2])
+def test_get_products_with_price_notas_no_redondean(note_code):
+    service, *_ = _make_service()
+    products = [{'producto': mock_product(), 'tipo_venta': mock_sale_type(), 'cantidad': Decimal('1'), 'precio_aplicado': Decimal('2678.88')}]
+
+    result = service._get_products_with_price(mock_client(), mock_bill_type(codigo_afip=note_code), products)
+
+    assert result[0]['precio_aplicado'] == Decimal('2678.88')
+
+
+def test_create_bill_remito_calcula_el_total_con_el_precio_redondeado():
+    service, bill_repo, bill_product_repo, _, price_repo, __ = _make_service()
+    client = mock_client(cuenta_corriente=Decimal('0'))
+    price_repo.get_by_product_and_sale_type.return_value = mock_product_price(precio=Decimal('744'))
+    items = [{'producto': mock_product(), 'tipo_venta': mock_sale_type(), 'cantidad': Decimal('3')}]
+    bill_repo.create.return_value = _make_bill_mock()
+    bill_repo.get_last_receipt_number.return_value = 0
+
+    service.create_bill({'cliente': client, 'tipo_factura': mock_bill_type(codigo_afip=None), 'fecha': date.today(), 'items': items})
+
+    _, kwargs = bill_repo.create.call_args
+    assert kwargs['total'] == Decimal('2400')
+    assert bill_product_repo.create_products.call_args[0][1][0]['precio_aplicado'] == Decimal('800')
+    assert client.cuenta_corriente == Decimal('2400')
+
 def test_get_products_with_price_cliente_sin_lista_usa_precio_manual():
     service, _, __, ___, price_repo, ____ = _make_service()
     client = mock_client(lista_precios=None)
-    products = [{'producto': mock_product(), 'tipo_venta': mock_sale_type(), 'cantidad': Decimal('2'), 'precio_aplicado': Decimal('750')}]
+    products = [{'producto': mock_product(), 'tipo_venta': mock_sale_type(), 'cantidad': Decimal('2'), 'precio_aplicado': Decimal('700')}]
 
     result = service._get_products_with_price(client, mock_bill_type(codigo_afip=None), products)
 
-    assert result[0]['precio_aplicado'] == Decimal('750')
+    assert result[0]['precio_aplicado'] == Decimal('700')
     price_repo.get_by_product_and_sale_type.assert_not_called()
 
 
@@ -488,7 +549,7 @@ def test_create_bill_cliente_sin_lista_usa_precio_manual():
     service, bill_repo, bill_product_repo, client_repo, price_repo, arca = _make_service()
     client = mock_client(lista_precios=None, cuenta_corriente=Decimal("0"))
     bill_type = mock_bill_type(codigo_afip=None)
-    items = [{'producto': mock_product(), 'tipo_venta': mock_sale_type(), 'cantidad': Decimal('4'), 'precio_aplicado': Decimal('250')}]
+    items = [{'producto': mock_product(), 'tipo_venta': mock_sale_type(), 'cantidad': Decimal('4'), 'precio_aplicado': Decimal('300')}]
     bill_repo.create.return_value = _make_bill_mock()
     bill_repo.get_last_receipt_number.return_value = 0
 
@@ -496,11 +557,11 @@ def test_create_bill_cliente_sin_lista_usa_precio_manual():
 
     price_repo.get_by_product_and_sale_type.assert_not_called()
     _, kwargs = bill_repo.create.call_args
-    assert kwargs['subtotal'] == Decimal('1000')
-    assert kwargs['total'] == Decimal('1000')
+    assert kwargs['subtotal'] == Decimal('1200')
+    assert kwargs['total'] == Decimal('1200')
     saved_products = bill_product_repo.create_products.call_args[0][1]
-    assert saved_products[0]['precio_aplicado'] == Decimal('250')
-    assert client.cuenta_corriente == Decimal('1000')
+    assert saved_products[0]['precio_aplicado'] == Decimal('300')
+    assert client.cuenta_corriente == Decimal('1200')
 
 
 def test_create_bill_cliente_sin_lista_electronica_aplica_iva_sobre_precio_manual():

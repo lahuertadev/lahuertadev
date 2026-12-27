@@ -33,6 +33,7 @@ import { extractErrorMessage } from '../../../utils/errors';
 import { TUTORIAL_EVENTS } from '../../../constants/tutorials';
 import { emitTutorialEvent } from '../../../utils/tutorial';
 import { formatStreet } from '../../../utils/address';
+import { roundUnitPrice } from '../../../utils/priceList';
 
 const INVOICE_CODES = new Set([1, 6, 11, 51]);
 const DEBIT_NOTE_CODES = new Set([2, 7, 12, 52]);
@@ -160,6 +161,8 @@ const FacturaForm = () => {
   const clientWithoutPriceList = Boolean(selectedClient) && !selectedClient.lista_precios;
   const isManualPrice = MANUAL_PRICE_CODES.has(selectedBillType?.codigo_afip) || clientWithoutPriceList;
   const isElectronic = selectedBillType?.codigo_afip != null;
+  // En facturas y remitos el precio unitario se redondea para arriba a la centena; en las notas no.
+  const roundsPrices = !isNoteType;
   const isMobile = useMediaQuery('(max-width:600px)');
 
   // ── Load options ───────────────────────────────────────────────────
@@ -354,7 +357,7 @@ const FacturaForm = () => {
     (productId, saleTypeId) => {
       if (!productId || !saleTypeId) return '';
       const price = clientPrices[productId]?.[saleTypeId];
-      return price ?? '';
+      return price == null ? '' : roundUnitPrice(price);
     },
     [clientPrices]
   );
@@ -419,7 +422,7 @@ const FacturaForm = () => {
     if (!item.tipo_venta || !item.precio_aplicado) return null;
     const quantity = parseFloat(item.cantidad) || 0;
     const price = parseFloat(item.precio_aplicado) || 0;
-    return quantity * price;
+    return quantity * (roundsPrices ? roundUnitPrice(price) : price);
   };
 
   const calculateItemTotal = (item) => {
@@ -583,6 +586,7 @@ const FacturaForm = () => {
       name={`precio_${index}`}
       value={item.precio_aplicado}
       onChange={(raw) => updateItem(index, 'precio_aplicado', raw)}
+      normalizeOnBlur={roundsPrices ? roundUnitPrice : undefined}
       hasError={Boolean(errors[`item_${index}_precio`])}
     />
   ) : (

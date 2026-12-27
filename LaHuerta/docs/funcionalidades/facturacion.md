@@ -177,6 +177,16 @@ total    = Σ (cantidad × precio_aplicado × (1 + iva_rate/100))  # con IVA por
 
 Para remitos: `subtotal == total` (sin IVA).
 
+### Redondeo del precio unitario
+
+En facturas y remitos, el `precio_aplicado` de cada renglón se redondea **para arriba a la centena** antes de calcular los importes: $ 2.678,88 pasa a $ 2.700, $ 744 a $ 800, y $ 2.700 queda igual. Es el mismo criterio que usa la lista de precios para el precio sugerido por unidad.
+
+- Vale para el precio de la lista y para el cargado a mano (clientes sin lista), en el alta, en la edición de un remito y en la factura a partir del remito.
+- El backend redondea siempre (`BillService._round_unit_price`, paso `PRICE_ROUNDING_STEP` en `factura/constants.py`), así que el precio guardado y el impreso son el redondeado.
+- El formulario muestra el precio de la lista ya redondeado, y el precio a mano se redondea al salir del campo, para que el total que se ve sea el que se guarda.
+- Las Notas de Débito y Crédito **no** se redondean: corrigen importes exactos.
+- Los comprobantes ya emitidos no cambian.
+
 ## Pantallas involucradas
 
 - `/bill` — Listado con tabs Facturas / Remitos, filtros y badges por tipo

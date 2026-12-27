@@ -15,7 +15,7 @@ from .exceptions import (
     DeliveryNoteAlreadyInvoicedException,
     )
 from arca.service import ARCAService
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, ROUND_HALF_UP, ROUND_CEILING
 from .constants import (
     INVOICE_CODES,
     NOTE_CODES,
@@ -24,6 +24,7 @@ from .constants import (
     CREDIT_NOTE_CODES, 
     CREDIT_NOTE_TO_INVOICE_CODE, 
     MANUAL_PRICE_CODES, 
+    PRICE_ROUNDING_STEP,
     AFIP_IVA_CODES
     )
 from collections import defaultdict
@@ -260,6 +261,7 @@ class BillService:
         - ND/NC: precio manual.
         - Cliente sin lista de precios: precio manual.
         - Resto: precio de la lista del cliente.
+        En facturas y remitos el precio unitario se redondea para arriba a la centena.
         '''
         if bill_type.codigo_afip in MANUAL_PRICE_CODES:
             return self._use_manual_prices(
@@ -268,13 +270,25 @@ class BillService:
             )
 
         if not client.lista_precios_id:
-            return self._use_manual_prices(
+            products_with_price = self._use_manual_prices(
                 products,
                 f'El cliente {client.razon_social} no tiene lista de precios: '
                 'el precio debe ingresarse manualmente.',
             )
+        else:
+            products_with_price = self._resolve_prices(client, products)
 
-        return self._resolve_prices(client, products)
+        return [
+            {**product, 'precio_aplicado': self._round_unit_price(product['precio_aplicado'])}
+            for product in products_with_price
+        ]
+
+    def _round_unit_price(self, price) -> Decimal:
+        '''
+        Redondea el precio unitario para arriba a la centena: 2.678,88 → 2.700.
+        '''
+        steps = (Decimal(str(price)) / PRICE_ROUNDING_STEP).to_integral_value(rounding=ROUND_CEILING)
+        return steps * PRICE_ROUNDING_STEP
 
     def _use_manual_prices(self, products: list[dict], reason: str) -> list[dict]:
         for product in products:
