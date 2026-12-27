@@ -26,7 +26,8 @@ const formatDateAR = (isoDate) => {
   return `${d}/${m}/${y}`;
 };
 
-const ITEMS_PER_PAGE = 15;
+// Renglones por hoja: es lo máximo que entra en un A4 impreso (con 21 el remito pasa a otra hoja).
+const ITEMS_PER_PAGE = 20;
 // Cada remito se imprime una vez por copia, cada una con su leyenda.
 const COPIES = ['ORIGINAL', 'DUPLICADO'];
 
@@ -134,36 +135,13 @@ const BillPrintView = () => {
           </div>
         </div>
 
-        {/* IVA y condición */}
-        <div className="remito-iva-row">
-          <div className="remito-iva-checks">
-            <span className="remito-iva-label">I.V.A. Responsable Inscripto</span>
-            <CheckBox checked={cliente?.condicion_IVA?.descripcion === 'Responsable Inscripto'} label="Resp. Inscripto" />
-            <CheckBox checked={cliente?.condicion_IVA?.descripcion === 'Monotributista'} label="Resp. Monotributo" />
-            <CheckBox checked={cliente?.condicion_IVA?.descripcion === 'No Responsable'} label="No Resp." />
-            <CheckBox checked={cliente?.condicion_IVA?.descripcion === 'Consumidor Final'} label="Consumidor Final" />
-            <CheckBox checked={cliente?.condicion_IVA?.descripcion === 'Exento'} label="Exento" />
-          </div>
-          <div className="remito-cuit">
-            <span className="remito-label">C.U.I.T.:</span>
-            <span className="remito-value">{cliente?.cuit}</span>
-          </div>
-        </div>
-
-        {/* Cond. de Venta */}
-        <div className="remito-cond-venta">
-          <span className="remito-label">Cond. de Venta</span>
-          <CheckBox checked={tipo_factura?.descripcion?.toLowerCase().includes('contado')} label="Contado" />
-          <CheckBox checked={tipo_factura?.descripcion?.toLowerCase().includes('cta') || tipo_factura?.descripcion?.toLowerCase().includes('corriente')} label="Cta.Cte." />
-          <CheckBox checked={tipo_factura?.descripcion?.toLowerCase().includes('tarjeta')} label="Tarjeta" />
-        </div>
-
         {/* Tabla de productos */}
         <table className="remito-tabla">
           <thead>
             <tr>
               <th className="remito-tabla-cant">CANT.</th>
               <th className="remito-tabla-desc">DESCRIPCION</th>
+              <th className="remito-tabla-unit">PRECIO UNIT.</th>
               <th className="remito-tabla-subtotal">SUBTOTAL</th>
             </tr>
           </thead>
@@ -182,6 +160,9 @@ const BillPrintView = () => {
                     {it.cantidad}{tipoLabel && <span className="remito-cant-tipo">&nbsp;{tipoLabel}</span>}
                   </td>
                   <td className="remito-tabla-desc-cell">{it.producto?.descripcion}</td>
+                  <td className="remito-tabla-unit-cell">
+                    ${price.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </td>
                   <td className="remito-tabla-subtotal-cell">
                     ${subtotal.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </td>
@@ -193,6 +174,7 @@ const BillPrintView = () => {
               <tr key={`empty-${i}`} className="remito-tabla-row">
                 <td className="remito-tabla-cant-cell">&nbsp;</td>
                 <td className="remito-tabla-desc-cell">&nbsp;</td>
+                <td className="remito-tabla-unit-cell">&nbsp;</td>
                 <td className="remito-tabla-subtotal-cell">&nbsp;</td>
               </tr>
             ))}
@@ -229,15 +211,5 @@ const BillPrintView = () => {
     </ThemeProvider>
   );
 };
-
-// Pequeño componente checkbox de solo lectura
-const CheckBox = ({ checked, label }) => (
-  <span className="remito-check-item">
-    <span className={`remito-check-box ${checked ? 'remito-check-checked' : ''}`}>
-      {checked ? 'X' : ''}
-    </span>
-    <span className="remito-check-label">{label}</span>
-  </span>
-);
 
 export default BillPrintView;

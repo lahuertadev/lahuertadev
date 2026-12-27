@@ -34,6 +34,7 @@ import { TUTORIAL_EVENTS } from '../../../constants/tutorials';
 import { emitTutorialEvent } from '../../../utils/tutorial';
 import { formatStreet } from '../../../utils/address';
 
+const INVOICE_CODES = new Set([1, 6, 11, 51]);
 const DEBIT_NOTE_CODES = new Set([2, 7, 12, 52]);
 const CREDIT_NOTE_CODES = new Set([3, 8, 13, 53]);
 const MANUAL_PRICE_CODES = new Set([...DEBIT_NOTE_CODES, ...CREDIT_NOTE_CODES]);
@@ -49,6 +50,21 @@ const EMPTY_ITEM = {
 };
 
 const IVA_OPTIONS = ['0', '2.5', '5', '10.5', '21', '27'];
+
+const billOptionLabel = (bill) =>
+  `${bill.tipo_factura.descripcion} N°${bill.numero_comprobante} — ${formatCurrency(bill.total)} — ${formatDate(bill.fecha)}`;
+
+// Líneas del formulario a partir de los productos de otro comprobante, con una línea vacía al final.
+const itemsFromBill = (bill, getPrice) => [
+  ...bill.items.map((item) => ({
+    producto: { label: item.producto.descripcion, ...item.producto },
+    cantidad: item.cantidad,
+    tipo_venta: item.tipo_venta?.id ?? null,
+    precio_aplicado: getPrice(item),
+    iva_rate: String(parseFloat(item.iva_rate ?? '10.5')),
+  })),
+  { ...EMPTY_ITEM },
+];
 
 // ── Estilos reutilizables ──────────────────────────────────────────────────────
 const inputCls = (hasError, isLocked = false) =>
@@ -139,6 +155,8 @@ const FacturaForm = () => {
   const isDebitNote = DEBIT_NOTE_CODES.has(selectedBillType?.codigo_afip);
   const isCreditNote = CREDIT_NOTE_CODES.has(selectedBillType?.codigo_afip);
   const isNoteType = isDebitNote || isCreditNote;
+  // Una factura puede salir del remito del día: se elige el remito y se precargan sus productos.
+  const isInvoice = INVOICE_CODES.has(selectedBillType?.codigo_afip) && !isEdit;
   const clientWithoutPriceList = Boolean(selectedClient) && !selectedClient.lista_precios;
   const isManualPrice = MANUAL_PRICE_CODES.has(selectedBillType?.codigo_afip) || clientWithoutPriceList;
   const isElectronic = selectedBillType?.codigo_afip != null;
@@ -194,16 +212,38 @@ const FacturaForm = () => {
   }, [selectedClient, billTypes, isEdit]);
 
   // ── Reset load mode when associated bill or manual-price mode changes ─
+  // Al elegir el remito de una factura se precargan sus productos: con lista de precios, al precio de la lista.
   useEffect(() => {
     setLoadMode(null);
+    if (isInvoice && associatedBill) {
+      setItems(itemsFromBill(associatedBill, (item) => (
+        isManualPrice ? item.precio_aplicado : resolvePrice(item.producto.id, item.tipo_venta?.id)
+      )));
+      return;
+    }
     if (!isManualPrice) setItems([{ ...EMPTY_ITEM }]);
-  }, [associatedBill, isManualPrice]);
+  }, [associatedBill, isManualPrice]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ── Load associated bill options (for debit notes and credit notes) ──
+  // ── Load associated bill options (debit and credit notes: invoices; invoices: delivery notes) ──
   useEffect(() => {
-    if (!isNoteType || !selectedClient) {
+    if ((!isNoteType && !isInvoice) || !selectedClient) {
       setAssociatedBill(null);
       setAssociatedBillOptions([]);
+      return;
+    }
+
+    if (isInvoice) {
+      setAssociatedBill(null);
+      axios
+        .get(billUrl, { params: { client_id: selectedClient.id } })
+        .then((res) => {
+          setAssociatedBillOptions(
+            res.data
+              .filter((b) => b.tipo_factura.codigo_afip === null && !b.facturado)
+              .map((b) => ({ label: billOptionLabel(b), ...b }))
+          );
+        })
+        .catch(() => setAssociatedBillOptions([]));
       return;
     }
 
@@ -218,14 +258,11 @@ const FacturaForm = () => {
         setAssociatedBillOptions(
           res.data
             .filter((b) => b.cae)
-            .map((b) => ({
-              label: `${b.tipo_factura.descripcion} N°${b.numero_comprobante} — ${formatCurrency(b.total)} — ${formatDate(b.fecha)}`,
-              ...b,
-            }))
+            .map((b) => ({ label: billOptionLabel(b), ...b }))
         );
       })
       .catch(() => setAssociatedBillOptions([]));
-  }, [isNoteType, isDebitNote, selectedClient, selectedBillType, billTypes]);
+  }, [isNoteType, isDebitNote, isInvoice, selectedClient, selectedBillType, billTypes]);
 
   // ── Load client prices ─────────────────────────────────────────────
   useEffect(() => {
@@ -290,16 +327,7 @@ const FacturaForm = () => {
 
   // ── Load mode handlers ────────────────────────────────────────────
   const handleLoadAll = () => {
-    setItems([
-      ...associatedBill.items.map((item) => ({
-        producto: { label: item.producto.descripcion, ...item.producto },
-        cantidad: item.cantidad,
-        tipo_venta: item.tipo_venta?.id ?? null,
-        precio_aplicado: item.precio_aplicado,
-        iva_rate: String(parseFloat(item.iva_rate ?? '10.5')),
-      })),
-      { ...EMPTY_ITEM },
-    ]);
+    setItems(itemsFromBill(associatedBill, (item) => item.precio_aplicado));
     setLoadMode('all');
   };
 
@@ -678,6 +706,38 @@ const FacturaForm = () => {
               ))}
             </select>
             <FieldError message={errors.associatedBill} />
+          </div>
+        )}
+
+        {/* Remito a facturar — opcional, para facturar el remito del día */}
+        {isInvoice && (
+          <div className="flex flex-col gap-1" data-tour="bill-delivery-note">
+            <label className={labelCls} htmlFor="delivery_note">Remito a facturar</label>
+            <select
+              id="delivery_note"
+              value={associatedBill?.id || ''}
+              onChange={(e) => {
+                const bill = associatedBillOptions.find((b) => String(b.id) === e.target.value) || null;
+                setAssociatedBill(bill);
+              }}
+              className={inputCls(false, !selectedClient)}
+              disabled={!selectedClient}
+            >
+              <option value="">
+                {selectedClient ? 'Sin remito' : 'Seleccioná un cliente primero'}
+              </option>
+              {associatedBillOptions.length === 0 && selectedClient && (
+                <option disabled>Sin remitos pendientes de facturar</option>
+              )}
+              {associatedBillOptions.map((b) => (
+                <option key={b.id} value={b.id}>{b.label}</option>
+              ))}
+            </select>
+            {associatedBill && (
+              <p className="mt-1 text-xs text-on-surface-muted">
+                Se cargaron los productos del remito: corregí lo que haga falta. La factura reemplaza al remito en la cuenta corriente.
+              </p>
+            )}
           </div>
         )}
       </SectionCard>
