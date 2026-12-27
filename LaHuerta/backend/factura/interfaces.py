@@ -12,7 +12,8 @@ class IBillRepository(ABC):
         pass
 
     @abstractmethod
-    def create(self, client, bill_type, date, subtotal, total, associated_bill=None):
+    def create(self, client, bill_type, date, subtotal, total, associated_bill=None,
+               receipt_number=None, cae=None, cae_expiration=None):
         pass
 
     @abstractmethod

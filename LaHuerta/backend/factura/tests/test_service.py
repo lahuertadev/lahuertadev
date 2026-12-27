@@ -354,7 +354,9 @@ def test_create_bill_remito_numero_secuencial():
     service.create_bill({'cliente': client, 'tipo_factura': bill_type, 'fecha': date.today(), 'items': items})
 
     arca.emit_receipt.assert_not_called()
-    assert bill_mock.numero_comprobante == 5
+    _, kwargs = bill_repo.create.call_args
+    assert kwargs['receipt_number'] == 5
+    assert kwargs['cae'] is None
 
 
 def test_create_bill_remito_total_igual_a_subtotal():
@@ -417,8 +419,10 @@ def test_create_bill_electronica_guarda_cae():
     service.create_bill({'cliente': client, 'tipo_factura': bill_type, 'fecha': date.today(), 'items': items})
 
     arca.emit_receipt.assert_called_once()
-    assert bill_mock.cae == '99887766554433'
-    assert bill_mock.numero_comprobante == 42
+    _, kwargs = bill_repo.create.call_args
+    assert kwargs['receipt_number'] == 42
+    assert kwargs['cae'] == '99887766554433'
+    assert kwargs['cae_expiration'] == date(2026, 6, 30)
 
 
 def test_create_bill_nd_sin_factura_asociada_raises():
@@ -901,4 +905,44 @@ def test_delete_remito_facturado_raises():
         service.delete_bill(1)
 
     bill_repo.delete.assert_not_called()
+    client_repo.update_balance.assert_not_called()
+
+
+# ── Un solo guardado por alta (la Auditoría registra solo el Alta) ────────────
+
+def test_create_remito_se_guarda_una_sola_vez():
+    service, bill_repo, _, __, price_repo, ___ = _make_service()
+    items, entry = _make_items()
+    price_repo.get_by_product_and_sale_type.return_value = entry
+    bill_repo.create.return_value = _make_bill_mock()
+    bill_repo.get_last_receipt_number.return_value = 0
+
+    service.create_bill({'cliente': mock_client(), 'tipo_factura': mock_bill_type(codigo_afip=None), 'fecha': date.today(), 'items': items})
+
+    bill_repo.create.assert_called_once()
+    bill_repo.save.assert_not_called()
+
+
+def test_create_factura_electronica_se_guarda_una_sola_vez():
+    service, bill_repo, _, __, price_repo, ___ = _make_service()
+    items, entry = _make_items()
+    price_repo.get_by_product_and_sale_type.return_value = entry
+    bill_repo.create.return_value = _make_bill_mock()
+
+    service.create_bill({'cliente': mock_client(), 'tipo_factura': mock_bill_type(codigo_afip=1), 'fecha': date.today(), 'items': items})
+
+    bill_repo.create.assert_called_once()
+    bill_repo.save.assert_not_called()
+
+
+def test_create_factura_rechazada_por_arca_no_guarda_nada():
+    service, bill_repo, bill_product_repo, client_repo, price_repo, ___ = _make_service(arca_raises=WSFEEmissionError("rechazo"))
+    items, entry = _make_items()
+    price_repo.get_by_product_and_sale_type.return_value = entry
+
+    with pytest.raises(WSFEEmissionError):
+        service.create_bill({'cliente': mock_client(), 'tipo_factura': mock_bill_type(codigo_afip=1), 'fecha': date.today(), 'items': items})
+
+    bill_repo.create.assert_not_called()
+    bill_product_repo.create_products.assert_not_called()
     client_repo.update_balance.assert_not_called()

@@ -15,7 +15,6 @@ from .exceptions import (
     DeliveryNoteAlreadyInvoicedException,
     )
 from arca.service import ARCAService
-from arca.exceptions import WSAAAuthenticationError, WSFEEmissionError
 from decimal import Decimal, ROUND_HALF_UP
 from .constants import (
     INVOICE_CODES,
@@ -73,6 +72,10 @@ class BillService:
         subtotal = self._calculate_total_amount(products_with_price)
         total = self._compute_total(products_with_price, bill_type)
 
+        # El número (y en los electrónicos el CAE) se obtiene antes de guardar, así el comprobante
+        # se guarda una sola vez y la Auditoría registra solo su Alta.
+        receipt = self._issue_receipt(bill_type, client, associated_bill, data['fecha'], subtotal, total, products_with_price)
+
         bill = self.bill_repository.create(
             client=client,
             bill_type=bill_type,
@@ -80,6 +83,9 @@ class BillService:
             subtotal=subtotal,
             total=total,
             associated_bill=associated_bill,
+            receipt_number=receipt['numero_comprobante'],
+            cae=receipt.get('cae'),
+            cae_expiration=receipt.get('cae_vto'),
         )
 
         self.bill_product_repository.create_products(bill, products_with_price)
@@ -92,37 +98,36 @@ class BillService:
             client.cuenta_corriente -= invoiced_delivery_note.total
         self.client_repository.update_balance(client)
 
-        if bill_type.codigo_afip is not None:
-            try:
-                # El remito no existe en ARCA: solo las ND y NC se informan con su factura.
-                cbte_asoc = None
-                if associated_bill and bill_type.codigo_afip in NOTE_CODES:
-                    cbte_asoc = {
-                        'tipo': associated_bill.tipo_factura.codigo_afip,
-                        'nro': associated_bill.numero_comprobante,
-                    }
-                arca_result = self.arca_service.emit_receipt(
-                    tipo_cbte=bill_type.codigo_afip,
-                    importe_total=float(total),
-                    importe_neto=float(subtotal),
-                    iva_breakdown=self._build_iva_breakdown(products_with_price),
-                    fecha=data['fecha'],
-                    cuit_receptor=client.cuit,
-                    condicion_iva_receptor_id=client.condicion_IVA.codigo_afip,
-                    cbte_asoc=cbte_asoc,
-                )
-                bill.numero_comprobante = arca_result['numero_comprobante']
-                bill.cae = arca_result['cae']
-                bill.cae_vto = arca_result['cae_vto']
-                self.bill_repository.save(bill)
-            except (WSAAAuthenticationError, WSFEEmissionError):
-                raise
-        else:
-            last_number = self.bill_repository.get_last_receipt_number(bill_type.id)
-            bill.numero_comprobante = last_number + 1
-            self.bill_repository.save(bill)
-
         return bill
+
+    def _issue_receipt(self, bill_type, client, associated_bill, date, subtotal, total, products_with_price) -> dict:
+        '''
+        Numera el comprobante antes de guardarlo:
+        - Electrónico: lo emite en ARCA y devuelve numero_comprobante, cae y cae_vto. Si ARCA lo
+          rechaza, la excepción corta el alta y no se guarda nada.
+        - Remito: el siguiente número de su tipo.
+        '''
+        if bill_type.codigo_afip is None:
+            last_number = self.bill_repository.get_last_receipt_number(bill_type.id)
+            return {'numero_comprobante': last_number + 1}
+
+        # El remito no existe en ARCA: solo las ND y NC se informan con su factura.
+        cbte_asoc = None
+        if associated_bill and bill_type.codigo_afip in NOTE_CODES:
+            cbte_asoc = {
+                'tipo': associated_bill.tipo_factura.codigo_afip,
+                'nro': associated_bill.numero_comprobante,
+            }
+        return self.arca_service.emit_receipt(
+            tipo_cbte=bill_type.codigo_afip,
+            importe_total=float(total),
+            importe_neto=float(subtotal),
+            iva_breakdown=self._build_iva_breakdown(products_with_price),
+            fecha=date,
+            cuit_receptor=client.cuit,
+            condicion_iva_receptor_id=client.condicion_IVA.codigo_afip,
+            cbte_asoc=cbte_asoc,
+        )
 
     @transaction.atomic
     def update_bill(self, bill_id: int, data: dict):

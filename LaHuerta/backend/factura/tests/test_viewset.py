@@ -43,10 +43,12 @@ class FakeBillRepo(IBillRepository):
     def get_by_id(self, id):
         return self._items.get(int(id))
 
-    def create(self, client, bill_type, date, subtotal, total, associated_bill=None):
+    def create(self, client, bill_type, date, subtotal, total, associated_bill=None,
+               receipt_number=None, cae=None, cae_expiration=None):
         bill = _mock_bill_without_products(
             id=self._counter, cliente=client, tipo_factura=bill_type, fecha=date,
             subtotal=subtotal, total=total, factura_asociada=associated_bill,
+            numero_comprobante=receipt_number, cae=cae, cae_vto=cae_expiration,
         )
         self._items[self._counter] = bill
         self._counter += 1

@@ -48,7 +48,8 @@ class BillRepository(IBillRepository):
             .first()
         )
 
-    def create(self, client, bill_type, date, subtotal, total, associated_bill=None):
+    def create(self, client, bill_type, date, subtotal, total, associated_bill=None,
+               receipt_number=None, cae=None, cae_expiration=None):
         factura = Factura(
             cliente=client,
             tipo_factura=bill_type,
@@ -56,6 +57,9 @@ class BillRepository(IBillRepository):
             subtotal=subtotal,
             total=total,
             factura_asociada=associated_bill,
+            numero_comprobante=receipt_number,
+            cae=cae,
+            cae_vto=cae_expiration,
         )
         factura.save()
         return factura

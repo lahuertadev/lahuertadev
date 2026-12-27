@@ -94,6 +94,19 @@ class TestBillRepository:
     def test_get_by_id_not_found_returns_none(self):
         assert self.repository.get_by_id(9999) is None
 
+    def test_create_guarda_numero_y_cae_en_el_alta(self):
+        bill = self.repository.create(
+            client=self.client, bill_type=self.bill_type_b, date=date.today(),
+            subtotal=Decimal("1000.00"), total=Decimal("1105.00"),
+            receipt_number=42, cae="99887766554433", cae_expiration=date(2026, 6, 30),
+        )
+
+        saved = Factura.objects.get(id=bill.id)
+        assert saved.numero_comprobante == 42
+        assert saved.cae == "99887766554433"
+        assert saved.cae_vto == date(2026, 6, 30)
+        assert list(saved.history.values_list('history_type', flat=True)) == ['+']
+
     # ── facturado ──────────────────────────────────────────────────────────────
 
     def test_remito_con_factura_asociada_queda_facturado(self):
