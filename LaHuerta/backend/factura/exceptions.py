@@ -15,3 +15,9 @@ class DebitNoteValidationError(Exception):
 
 class CreditNoteValidationError(Exception):
     pass
+
+class DeliveryNoteInvoiceValidationError(Exception):
+    pass
+
+class DeliveryNoteAlreadyInvoicedException(Exception):
+    pass

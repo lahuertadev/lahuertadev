@@ -64,10 +64,16 @@ export const getSuggestedUnitPrice = (bulkPrice, product) => {
   }
 
   const rawUnitPrice = (bulkPriceNumber * UNIT_PRICE_MARKUP) / unitsPerBulk;
-  // Se redondea antes del ceil para que errores de coma flotante (ej. 4700.0000001)
-  // no salten a la centena siguiente.
-  const roundedUnitPrice = Math.ceil(Math.round(rawUnitPrice * 100) / 100 / ROUNDING_STEP) * ROUNDING_STEP;
-  return String(roundedUnitPrice);
+  return String(roundUnitPrice(rawUnitPrice));
+};
+
+// Redondea un precio para arriba a la centena (2.678,88 → 2.700). Lo usan el precio sugerido por
+// unidad de la lista y el precio unitario de facturas y remitos. Se redondea a centavos antes del
+// ceil para que errores de coma flotante (ej. 4700.0000001) no salten a la centena siguiente.
+export const roundUnitPrice = (price) => {
+  const priceNumber = parseFloat(price);
+  if (!Number.isFinite(priceNumber)) return price;
+  return Math.ceil(Math.round(priceNumber * 100) / 100 / ROUNDING_STEP) * ROUNDING_STEP;
 };
 
 // Búsqueda de clientes en el diálogo "Asignar a clientes": por razón social, nombre de fantasía

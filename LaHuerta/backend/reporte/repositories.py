@@ -1,6 +1,6 @@
 from datetime import date
 from factura.models import Factura
-from factura.constants import CREDIT_NOTE_CODES
+from factura.constants import CREDIT_NOTE_CODES, INVOICE_CODES
 from pago_cliente.constants import PaymentState
 from pago_cliente.models import PagoCliente
 from .interfaces import IReportRepository
@@ -18,6 +18,8 @@ class ReportRepository(IReportRepository):
                 fecha__range=(date_from, date_to),
             )
             .exclude(tipo_factura__codigo_afip__in=CREDIT_NOTE_CODES)
+            # Un remito ya facturado lo reemplaza su factura: contarlo sería cobrar dos veces.
+            .exclude(comprobantes_asociados__tipo_factura__codigo_afip__in=INVOICE_CODES)
             .order_by('fecha')
         )
 

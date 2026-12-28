@@ -281,8 +281,22 @@ def test_modification_lists_each_field_with_its_old_and_new_value(service, repos
     assert change['date'] == _date(3)
     assert change['reason'] == 'Corrección de importe'
     assert change['fields'] == [
-        {'field': 'importe_abonado', 'label': 'Importe abonado', 'old': '1000.00', 'new': '1500.00'},
+        {'field': 'importe_abonado', 'label': 'Importe abonado', 'old': '$1.000,00', 'new': '$1.500,00'},
     ]
+
+
+def test_amounts_show_thousands_separator_and_negative_sign(service, repository):
+    repository.get_history.return_value = [
+        _record(1, '+', 1, importe_abonado=Decimal('0.00')),
+        _record(2, '~', 2, importe_abonado=Decimal('2100000.00')),
+        _record(3, '~', 3, importe_abonado=Decimal('-1500.50')),
+    ]
+
+    changes = service.get_audit_trail('purchase-payment', 42)['changes']
+    values = [(c['fields'][0]['old'], c['fields'][0]['new']) for c in changes if c['fields']]
+
+    assert ('$0,00', '$2.100.000,00') in values
+    assert ('$2.100.000,00', '-$1.500,50') in values
 
 
 def test_choices_show_their_label_and_dates_their_iso_format(service, repository):
@@ -477,7 +491,7 @@ def test_baseline_is_not_a_change_but_the_base_of_the_first_one(service, reposit
     assert trail['created_by'] is None and trail['created_at'] is None
     assert [(c['id'], c['type'], c['first_recorded']) for c in trail['changes']] == [(2, 'updated', False)]
     assert trail['changes'][0]['fields'] == [
-        {'field': 'importe_abonado', 'label': 'Importe abonado', 'old': '1000.00', 'new': '1500.00'},
+        {'field': 'importe_abonado', 'label': 'Importe abonado', 'old': '$1.000,00', 'new': '$1.500,00'},
     ]
 
 

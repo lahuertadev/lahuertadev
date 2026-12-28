@@ -1,14 +1,28 @@
 from django.db import transaction
-from django.db.models import Max
+from django.db.models import Exists, Max, OuterRef
+from .constants import INVOICE_CODES
 from .models import Factura
 from .interfaces import IBillRepository
+
+def _with_invoiced_flag(queryset):
+    '''
+    Agrega `facturado`: el remito ya tiene una factura hecha a partir de él.
+    '''
+    invoices = Factura.objects.filter(
+        factura_asociada=OuterRef('pk'),
+        tipo_factura__codigo_afip__in=INVOICE_CODES,
+    )
+    return queryset.annotate(facturado=Exists(invoices))
+
 
 class BillRepository(IBillRepository):
 
     def get_all(self, client_id=None, cuit=None, business_name=None,
                 amount_min=None, amount_max=None, date_from=None, date_to=None,
                 bill_type_id=None):
-        qs = Factura.objects.select_related('cliente', 'tipo_factura').prefetch_related('cliente__contactos')
+        qs = _with_invoiced_flag(
+            Factura.objects.select_related('cliente', 'tipo_factura').prefetch_related('cliente__contactos')
+        )
         if client_id:
             qs = qs.filter(cliente_id=client_id)
         if cuit:
@@ -29,13 +43,13 @@ class BillRepository(IBillRepository):
 
     def get_by_id(self, id):
         return (
-            Factura.objects
-            .select_related('cliente', 'tipo_factura')
+            _with_invoiced_flag(Factura.objects.select_related('cliente', 'tipo_factura'))
             .filter(id=id)
             .first()
         )
 
-    def create(self, client, bill_type, date, subtotal, total, associated_bill=None):
+    def create(self, client, bill_type, date, subtotal, total, associated_bill=None,
+               receipt_number=None, cae=None, cae_expiration=None):
         factura = Factura(
             cliente=client,
             tipo_factura=bill_type,
@@ -43,6 +57,9 @@ class BillRepository(IBillRepository):
             subtotal=subtotal,
             total=total,
             factura_asociada=associated_bill,
+            numero_comprobante=receipt_number,
+            cae=cae,
+            cae_vto=cae_expiration,
         )
         factura.save()
         return factura

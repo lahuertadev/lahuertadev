@@ -15,7 +15,7 @@ import { formatLocality, formatProvince, formatStreet } from '../../../utils/add
 const EMISOR = {
   nombre: 'LA HUERTA',
   razonSocial: 'ANTÚNEZ NICOLÁS SEBASTIAN',
-  domicilio: 'Avenida Gaona 4532 - Ciudadela, Buenos Aires',
+  domicilio: 'Mercado Central de Buenos Aires',
   condicion: 'IVA Responsable Inscripto',
   cuit: '20-33116290-7',
   iibb: '20-33116290-7',
@@ -24,6 +24,8 @@ const EMISOR = {
 
 const PUNTO_VENTA = 3;
 const ITEMS_PER_PAGE = 15;
+// Cada factura se imprime una vez por copia, cada una con su leyenda.
+const COPIES = ['ORIGINAL', 'DUPLICADO', 'TRIPLICADO'];
 
 const formatDateAR = (isoDate) => {
   if (!isoDate) return '';
@@ -71,6 +73,9 @@ const InvoicePrintView = () => {
 
   const { cliente, tipo_factura, fecha, subtotal, total, items = [], numero_comprobante, cae, cae_vto, factura_asociada } = bill;
 
+  // Solo las ND y NC muestran su factura: el remito del que sale una factura no se informa en ella.
+  const associatedInvoice = factura_asociada?.tipo_factura?.codigo_afip != null ? factura_asociada : null;
+
   const netAmount = parseFloat(subtotal);
   const totalAmount = parseFloat(total);
 
@@ -104,12 +109,12 @@ const InvoicePrintView = () => {
         <BackButton onClick={() => navigate('/bill')} label="Volver al listado" className="w-full sm:w-auto px-5 py-2 text-sm" />
       </div>
 
-      {itemPages.map((pageItems, pageIdx) => (
+      {COPIES.map((copy, copyIdx) => itemPages.map((pageItems, pageIdx) => (
         <div
-          key={pageIdx}
-          className={`invoice${pageIdx < itemPages.length - 1 ? ' invoice-break' : ''}`}
+          key={`${copy}-${pageIdx}`}
+          className={`invoice${copyIdx < COPIES.length - 1 || pageIdx < itemPages.length - 1 ? ' invoice-break' : ''}`}
         >
-          <div className="invoice-original">ORIGINAL</div>
+          <div className="invoice-original">{copy}</div>
 
           {/* Cabecera */}
           <div className="invoice-header">
@@ -178,13 +183,13 @@ const InvoicePrintView = () => {
           </div>
 
           {/* Referencia a factura original — solo para ND/NC; siempre en el DOM para mantener el grid */}
-          <div className={`invoice-fac-asoc${!factura_asociada ? ' invoice-fac-asoc--hidden' : ''}`}>
-            {factura_asociada && (
+          <div className={`invoice-fac-asoc${!associatedInvoice ? ' invoice-fac-asoc--hidden' : ''}`}>
+            {associatedInvoice && (
               <div className="invoice-receptor-row">
                 <span className="invoice-label">Factura Asociada:</span>
                 <span>
-                  {factura_asociada.tipo_factura?.abreviatura} N°&nbsp;
-                  {String(PUNTO_VENTA).padStart(5, '0')}-{String(factura_asociada.numero_comprobante).padStart(8, '0')}
+                  {associatedInvoice.tipo_factura?.abreviatura} N°&nbsp;
+                  {String(PUNTO_VENTA).padStart(5, '0')}-{String(associatedInvoice.numero_comprobante).padStart(8, '0')}
                 </span>
               </div>
             )}
@@ -285,7 +290,7 @@ const InvoicePrintView = () => {
             </div>
           </div>
         </div>
-      ))}
+      )))}
     </div>
     </ThemeProvider>
   );

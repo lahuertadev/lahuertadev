@@ -274,7 +274,10 @@ def mock_bill(**overrides):
         'cliente': _related(overrides, 'cliente', mock_client),
         'tipo_factura': _related(overrides, 'tipo_factura', mock_bill_type),
     }
-    return _build(Factura, data, overrides)
+    bill = _build(Factura, data, overrides)
+    # Por defecto no tiene comprobantes asociados (un remito sin facturar).
+    bill.comprobantes_asociados.exists.return_value = False
+    return bill
 
 
 def mock_client_payment(**overrides):

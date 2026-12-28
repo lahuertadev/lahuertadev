@@ -1,3 +1,4 @@
+from decimal import Decimal
 from django.db import models
 from simple_history.models import DeletedObject
 
@@ -202,7 +203,19 @@ class AuditService:
             return BOOLEAN_LABELS[bool(value)]
         if hasattr(value, 'isoformat'):
             return value.isoformat()
+        if isinstance(field, models.DecimalField):
+            return AuditService._format_amount(value)
         return str(value)
+
+    @staticmethod
+    def _format_amount(value):
+        '''
+        Importe como en el resto del sistema: $2.100.000,00. En las entidades auditadas todos los
+        campos decimales son importes (total, importe, cuenta corriente, seña).
+        '''
+        amount = Decimal(str(value))
+        digits = f'{abs(amount):,.2f}'.translate(str.maketrans(',.', '.,'))
+        return f"{'-' if amount < 0 else ''}${digits}"
 
     @staticmethod
     def _user_name(user):

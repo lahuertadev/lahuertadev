@@ -13,7 +13,7 @@ class Factura(models.Model):
     cae = models.CharField(max_length=14, null=True, blank=True)
     cae_vto = models.DateField(null=True, blank=True)
     factura_asociada = models.ForeignKey(
-        'self', null=True, blank=True, on_delete=models.PROTECT, related_name='notas_debito'
+        'self', null=True, blank=True, on_delete=models.PROTECT, related_name='comprobantes_asociados'
     )
 
     def __str__(self):

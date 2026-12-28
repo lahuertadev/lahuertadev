@@ -50,7 +50,7 @@ def test_retrieve_returns_who_created_updated_and_cancelled_the_record(factory):
     assert response.data['cancelled_by'] == 'Pablo Antúnez'
     assert [change['user'] for change in response.data['changes']] == ['Pablo Antúnez', 'Marta Gómez', 'Pablo Antúnez']
     assert response.data['changes'][1]['fields'] == [
-        {'field': 'importe', 'label': 'Importe', 'old': '1000.00', 'new': '1200.00'},
+        {'field': 'importe', 'label': 'Importe', 'old': '$1.000,00', 'new': '$1.200,00'},
     ]
 
 

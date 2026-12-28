@@ -30,7 +30,7 @@ const formatDisplay = (raw, allowNegative = false) => {
 
 // suffix: texto opcional dentro del input, a la derecha (ej. la unidad: kg, u, b).
 // required: marca el input con aria-required (el asterisco va en el label, con RequiredMark).
-const AmountInput = ({ id, name, value, onChange, hasError = false, placeholder = '0,00', allowNegative = false, disabled = false, suffix = '', required = false }) => {
+const AmountInput = ({ id, name, value, onChange, hasError = false, placeholder = '0,00', allowNegative = false, disabled = false, suffix = '', required = false, normalizeOnBlur }) => {
 
   const handleChange = (e) => {
     const input = e.target.value;
@@ -55,7 +55,8 @@ const AmountInput = ({ id, name, value, onChange, hasError = false, placeholder 
   const handleBlur = () => {
     if (value !== '' && value !== null && value !== undefined) {
       const num = parseFloat(value);
-      if (!isNaN(num)) onChange(String(num));
+      // normalizeOnBlur: ajusta el valor al salir del campo (ej. redondear un precio a la centena).
+      if (!isNaN(num)) onChange(String(normalizeOnBlur ? normalizeOnBlur(num) : num));
     }
   };
 

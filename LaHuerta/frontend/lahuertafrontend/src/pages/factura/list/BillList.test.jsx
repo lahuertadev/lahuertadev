@@ -71,3 +71,21 @@ test('el botón Nueva Factura lleva el + a la izquierda del texto', async () => 
   expect(content.firstChild.tagName.toLowerCase()).toBe('svg');
   expect(content.lastChild.textContent).toBe('Nueva Factura');
 });
+
+test('un remito ya facturado no se puede editar ni eliminar', async () => {
+  const invoicedDeliveryNote = { ...DELIVERY_NOTE, id: 7, cliente: { razon_social: 'Facturado SA' }, facturado: true };
+  axios.get.mockImplementation((url) => Promise.resolve({
+    data: url === billTypeUrl ? [] : [BILL, DELIVERY_NOTE, invoicedDeliveryNote],
+  }));
+  await renderList();
+
+  fireEvent.click(screen.getByRole('tab', { name: 'Remitos' }));
+  await screen.findByText('Facturado SA');
+
+  const pendingCell = document.querySelector('[data-id="6"] [data-field="actions"]');
+  const invoicedCell = document.querySelector('[data-id="7"] [data-field="actions"]');
+  expect(pendingCell.querySelectorAll('button[disabled]')).toHaveLength(0);
+  // Editar y Eliminar quedan grisados; Detalle sigue disponible.
+  expect(invoicedCell.querySelectorAll('button[disabled]')).toHaveLength(2);
+  expect(invoicedCell.querySelector('[data-tour="grid-detail"]')).not.toBeNull();
+});

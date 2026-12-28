@@ -10,7 +10,11 @@ from .serializers import (
     BillUpdateSerializer,
     BillQueryParamsSerializer,
 )
-from .exceptions import BillNotFoundException, BillHasPaymentsException, BillAlreadyEmittedException, PriceNotFoundError, DebitNoteValidationError, CreditNoteValidationError
+from .exceptions import (
+    BillNotFoundException, BillHasPaymentsException, BillAlreadyEmittedException, PriceNotFoundError,
+    DebitNoteValidationError, CreditNoteValidationError, DeliveryNoteInvoiceValidationError,
+    DeliveryNoteAlreadyInvoicedException,
+)
 from .factory import build_bill_service
 from arca.exceptions import WSAAAuthenticationError, WSFEEmissionError
 
@@ -88,7 +92,8 @@ class BillViewSet(viewsets.ViewSet):
             response_serializer = BillResponseSerializer(bill)
             return Response(response_serializer.data, status=status.HTTP_201_CREATED)
 
-        except (PriceNotFoundError, DebitNoteValidationError, CreditNoteValidationError) as e:
+        except (PriceNotFoundError, DebitNoteValidationError, CreditNoteValidationError,
+                DeliveryNoteInvoiceValidationError) as e:
             return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
         except (WSAAAuthenticationError, WSFEEmissionError) as e:
@@ -125,7 +130,7 @@ class BillViewSet(viewsets.ViewSet):
         except BillNotFoundException as e:
             return Response({'detail': str(e)}, status=status.HTTP_404_NOT_FOUND)
 
-        except BillAlreadyEmittedException as e:
+        except (BillAlreadyEmittedException, DeliveryNoteAlreadyInvoicedException) as e:
             return Response({'detail': str(e)}, status=status.HTTP_409_CONFLICT)
 
         except PriceNotFoundError as e:
@@ -161,7 +166,7 @@ class BillViewSet(viewsets.ViewSet):
         except BillNotFoundException as e:
             return Response({'detail': str(e)}, status=status.HTTP_404_NOT_FOUND)
 
-        except BillAlreadyEmittedException as e:
+        except (BillAlreadyEmittedException, DeliveryNoteAlreadyInvoicedException) as e:
             return Response({'detail': str(e)}, status=status.HTTP_409_CONFLICT)
 
         except PriceNotFoundError as e:
@@ -185,7 +190,7 @@ class BillViewSet(viewsets.ViewSet):
         except BillNotFoundException as e:
             return Response({'detail': str(e)}, status=status.HTTP_404_NOT_FOUND)
 
-        except BillAlreadyEmittedException as e:
+        except (BillAlreadyEmittedException, DeliveryNoteAlreadyInvoicedException) as e:
             return Response({'detail': str(e)}, status=status.HTTP_409_CONFLICT)
 
         except BillHasPaymentsException as e:
