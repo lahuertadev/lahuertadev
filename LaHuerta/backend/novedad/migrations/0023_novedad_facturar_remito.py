@@ -19,7 +19,7 @@ def create_news(apps, schema_editor):
         vigente_hasta=PUBLISHED_AT + timedelta(days=45),
         pantalla_nombre='Facturación',
         pantalla_url='/bill/',
-        tutorial=Tutorial.objects.filter(clave='bills').first(),
+        tutorial=Tutorial.objects.filter(clave='bills-delivery-note').first(),
     )
 
 

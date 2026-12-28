@@ -7,6 +7,7 @@ TITLE = 'Precios de facturas y remitos redondeados a la centena'
 
 def create_news(apps, schema_editor):
     Novedad = apps.get_model('novedad', 'Novedad')
+    Tutorial = apps.get_model('tutorial', 'Tutorial')
     Novedad.objects.create(
         titulo=TITLE,
         descripcion=(
@@ -17,6 +18,7 @@ def create_news(apps, schema_editor):
         vigente_hasta=PUBLISHED_AT + timedelta(days=30),
         pantalla_nombre='Facturación',
         pantalla_url='/bill/',
+        tutorial=Tutorial.objects.filter(clave='bills').first(),
     )
 
 
@@ -26,5 +28,8 @@ def delete_news(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-    dependencies = [('novedad', '0023_novedad_facturar_remito')]
+    dependencies = [
+        ('novedad', '0023_novedad_facturar_remito'),
+        ('tutorial', '0021_tutorial_facturacion_redondeo_precios'),
+    ]
     operations = [migrations.RunPython(create_news, delete_news)]
