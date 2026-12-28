@@ -1,0 +1,12 @@
+{
+  "name": "lahuerta-news-videos",
+  "private": true,
+  "description": "Genera los videos del paso a paso de las novedades del Inicio (DEV-166).",
+  "scripts": {
+    "record": "node record.js"
+  },
+  "dependencies": {
+    "ffmpeg-static": "^5.2.0",
+    "playwright": "^1.49.0"
+  }
+}
