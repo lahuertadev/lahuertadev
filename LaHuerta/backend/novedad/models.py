@@ -20,6 +20,11 @@ class Novedad(models.Model):
         'tutorial.Tutorial', on_delete=models.SET_NULL, blank=True, null=True, related_name='novedades',
         help_text='Tutorial guiado que se ofrece desde el aviso ("Ver tutorial").',
     )
+    video = models.CharField(
+        max_length=200, blank=True, null=True,
+        help_text='Video del paso a paso (ruta del frontend, ej. /videos/novedades/facturar-remito.mp4). '
+                  'Se genera con tools/news-videos.',
+    )
     rol_destino = models.CharField(
         max_length=20, choices=Usuario.ROLE_CHOICES, blank=True, null=True,
         help_text='Si se deja vacío, la ven todos los usuarios.',

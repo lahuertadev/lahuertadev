@@ -19,6 +19,15 @@ class Tutorial(models.Model):
         help_text='Si se deja vacío, lo ven todos los usuarios.',
     )
     orden = models.PositiveSmallIntegerField(default=0, help_text='Orden en la sección Tutoriales.')
+    video = models.CharField(
+        max_length=200, blank=True, null=True,
+        help_text='Video del paso a paso (ruta del frontend, ej. /videos/novedades/facturar-remito.mp4). '
+                  'Se genera con tools/news-videos.',
+    )
+    video_titulo = models.CharField(
+        max_length=80, blank=True, null=True,
+        help_text='Qué muestra el video, si no es el tutorial entero. Ej. Buscar la dirección con Google.',
+    )
     activo = models.BooleanField(default=True)
 
     def __str__(self):

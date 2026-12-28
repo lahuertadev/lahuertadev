@@ -81,7 +81,9 @@ def test_list_response_structure(factory, viewset, user):
 
     assert response.status_code == 200
     item = response.data[0]
-    assert set(item.keys()) == {'clave', 'titulo', 'descripcion', 'seccion', 'rol_destino', 'orden', 'estado', 'pasos'}
+    assert set(item.keys()) == {
+        'clave', 'titulo', 'descripcion', 'seccion', 'rol_destino', 'orden', 'video', 'video_titulo', 'estado', 'pasos',
+    }
     assert item['estado'] == 'completado'
     step = item['pasos'][0]
     assert set(step.keys()) == {
@@ -89,6 +91,23 @@ def test_list_response_structure(factory, viewset, user):
         'condicion', 'confirmar', 'opcional', 'solo_lectura', 'listo_cuando', 'dispositivo',
     }
     assert step['ruta_destino'] == '/client/create'
+
+
+@pytest.mark.django_db
+def test_list_exposes_video(factory, viewset, user):
+    # Con base: el serializer lee los pasos del tutorial.
+    with_video = make_tutorial(video='/videos/novedades/direccion-google.mp4', video_titulo='Buscar la dirección con Google')
+    without_video = make_tutorial()
+    with_video.estado = None
+    without_video.estado = None
+    viewset.repository.items = [with_video, without_video]
+
+    response = viewset.list(_request(factory, user))
+
+    assert [(item['video'], item['video_titulo']) for item in response.data] == [
+        ('/videos/novedades/direccion-google.mp4', 'Buscar la dirección con Google'),
+        (None, None),
+    ]
 
 
 def test_list_unexpected_error_returns_500(factory, viewset, user):
