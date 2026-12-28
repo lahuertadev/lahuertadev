@@ -1,4 +1,5 @@
 from django.db import models
+from simple_history.models import HistoricalRecords
 from banco.models import Banco
 from estado_cheque.models import EstadoCheque
 from pago_cliente.models import PagoCliente
@@ -19,6 +20,8 @@ class Cheque(models.Model):
 
     def __str__(self):
         return f'Cheque N°{self.numero} ({self.banco.descripcion})'
+
+    history = HistoricalRecords(table_name='cheque_historial')
 
     class Meta:
         db_table = 'cheque'

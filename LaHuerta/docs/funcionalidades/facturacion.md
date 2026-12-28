@@ -6,10 +6,12 @@ Gestionar la emisión de comprobantes comerciales: Remitos, Facturas electrónic
 ## Alcance
 - Creación, edición y eliminación de Remitos
 - Creación de Facturas electrónicas con CAE (ARCA/AFIP)
+- Facturación del remito del día: la factura se hace a partir del remito y lo reemplaza en la cuenta corriente
 - Creación de Notas de Débito electrónicas asociadas a una Factura original
 - Creación de Notas de Crédito electrónicas asociadas a una Factura original
 - Actualización automática de la cuenta corriente del cliente
 - Vista de impresión para Facturas/ND/NC (con QR AFIP) y para Remitos
+- Impresión por copias: Facturas/ND/NC en Original, Duplicado y Triplicado; Remitos en Original y Duplicado. Cada copia repite todas las hojas del comprobante con su leyenda
 - Listado con tabs separadas (Facturas / Remitos) y filtros
 - Facturación con precio manual para clientes sin lista de precios
 
@@ -46,7 +48,7 @@ La regla para la selección automática del tipo de factura según la condición
 7. `subtotal = total` (sin IVA para remitos)
 8. La cuenta corriente del cliente aumenta en el valor del `total`
 
-Se puede editar (fecha, cliente, productos) y eliminar siempre que no tenga pagos imputados.
+Se puede editar (fecha, cliente, productos) y eliminar siempre que no tenga pagos imputados y no se haya facturado (ver [Factura a partir del remito del día](#factura-a-partir-del-remito-del-día)).
 
 ## Flujo de uso — Factura electrónica (ARCA/AFIP)
 
@@ -63,6 +65,24 @@ Se puede editar (fecha, cliente, productos) y eliminar siempre que no tenga pago
 6. La cuenta corriente del cliente aumenta en el valor del `total` (con IVA)
 
 Una vez emitida (con CAE) la factura **no puede editarse ni eliminarse**.
+
+## Factura a partir del remito del día
+
+A primera hora todos los clientes salen con su remito. Al mediodía, ya con las devoluciones y faltantes, a los clientes en blanco se les hace la factura de ARCA; a los que van solo con remito les queda el remito de la mañana (que se edita si algo no se entregó o se devolvió).
+
+1. Ir a Facturas → Nueva y elegir el cliente. El tipo queda en Factura A/B/C/M.
+2. En **Remito a facturar** elegir el remito del cliente. La lista muestra solo sus remitos sin facturar; el campo es opcional ("Sin remito" para una factura suelta).
+3. Se cargan los productos del remito. Si el cliente tiene lista de precios, el precio sale de la lista; si no, se toma el del remito. Se corrigen cantidades, se sacan o se suman productos antes de confirmar.
+4. Confirmar → la factura se emite en ARCA como cualquier otra. El remito no se informa a ARCA ni aparece en la factura impresa.
+5. **Cuenta corriente:** la factura reemplaza al remito. Se resta el total del remito y se suma el de la factura (con IVA), así la deuda no se cuenta dos veces.
+
+Reglas:
+- Un remito se factura una sola vez, con una sola factura (hay un remito por cliente por día).
+- El remito tiene que ser del mismo cliente que la factura.
+- Un remito facturado ya no se puede editar ni eliminar. Mientras no tenga factura, se edita y se elimina como siempre.
+- No se contemplan pagos imputados al remito antes de facturarlo.
+- El reporte del cliente no cuenta los remitos ya facturados: cuenta su factura.
+- El vínculo usa el mismo campo `factura_asociada` que las ND/NC. Desde el remito, sus comprobantes vinculados se leen con `comprobantes_asociados`, y la respuesta de la API trae `facturado`.
 
 ## Flujo de uso — Nota de Débito
 
@@ -110,6 +130,11 @@ La edición de un remito sigue el mismo criterio: con lista se recalcula desde l
 
 ## Validaciones importantes
 
+**Factura a partir de un remito:**
+- `factura_asociada` tiene que ser un remito (comprobante sin `codigo_afip`), del mismo cliente y sin facturar
+- Un remito no puede tener comprobante asociado
+- Un remito facturado no se puede editar ni eliminar (409)
+
 **Remito y Factura electrónica:**
 - Si el cliente tiene lista, todos los productos deben tener precio en esa lista (el precio enviado desde el formulario se ignora)
 - Si el cliente no tiene lista, todos los ítems deben tener precio ingresado manualmente
@@ -135,6 +160,7 @@ La edición de un remito sigue el mismo criterio: con lista se recalcula desde l
 
 La cuenta corriente se actualiza automáticamente:
 - **Creación**: aumenta en `total`
+- **Factura a partir de un remito**: aumenta en `total` de la factura y disminuye en el `total` del remito
 - **Edición de remito**: ajusta por la diferencia (`nuevo_total - viejo_total`)
 - **Cambio de cliente en remito**: descuenta del cliente anterior, suma al nuevo
 - **Eliminación de remito**: disminuye en `total`
@@ -150,6 +176,16 @@ total    = Σ (cantidad × precio_aplicado × (1 + iva_rate/100))  # con IVA por
 ```
 
 Para remitos: `subtotal == total` (sin IVA).
+
+### Redondeo del precio unitario
+
+En facturas y remitos, el `precio_aplicado` de cada renglón se redondea **para arriba a la centena** antes de calcular los importes: $ 2.678,88 pasa a $ 2.700, $ 744 a $ 800, y $ 2.700 queda igual. Es el mismo criterio que usa la lista de precios para el precio sugerido por unidad.
+
+- Vale para el precio de la lista y para el cargado a mano (clientes sin lista), en el alta, en la edición de un remito y en la factura a partir del remito.
+- El backend redondea siempre (`BillService._round_unit_price`, paso `PRICE_ROUNDING_STEP` en `factura/constants.py`), así que el precio guardado y el impreso son el redondeado.
+- El formulario muestra el precio de la lista ya redondeado, y el precio a mano se redondea al salir del campo, para que el total que se ve sea el que se guarda.
+- Las Notas de Débito y Crédito **no** se redondean: corrigen importes exactos.
+- Los comprobantes ya emitidos no cambian.
 
 ## Pantallas involucradas
 

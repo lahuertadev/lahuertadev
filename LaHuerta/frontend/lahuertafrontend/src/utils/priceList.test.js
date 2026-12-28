@@ -1,4 +1,4 @@
-import { getSuggestedUnitPrice, getUnitAbbreviation, findSaleType, sortSaleTypes, isSamePrice, matchesClientSearch } from './priceList';
+import { getSuggestedUnitPrice, roundUnitPrice, getUnitAbbreviation, findSaleType, sortSaleTypes, isSamePrice, matchesClientSearch } from './priceList';
 
 const weightProduct = (approximateWeight) => ({
   peso_aproximado: approximateWeight,
@@ -107,5 +107,18 @@ describe('matchesClientSearch', () => {
   test('búsqueda vacía muestra todos', () => {
     expect(matchesClientSearch(client, '   ')).toBe(true);
     expect(matchesClientSearch({ razon_social: 'X', nombre_fantasia: null, cuit: null }, '')).toBe(true);
+  });
+});
+
+describe('roundUnitPrice', () => {
+  test('redondea para arriba a la centena', () => {
+    expect(roundUnitPrice(2678.88)).toBe(2700);
+    expect(roundUnitPrice('744')).toBe(800);
+    expect(roundUnitPrice(2700.01)).toBe(2800);
+  });
+
+  test('deja igual un precio que ya es centena, aunque tenga error de coma flotante', () => {
+    expect(roundUnitPrice(2700)).toBe(2700);
+    expect(roundUnitPrice(4700.0000001)).toBe(4700);
   });
 });

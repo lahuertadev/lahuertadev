@@ -9,7 +9,8 @@ from factura.service import BillService
 from factura.exceptions import (
     BillNotFoundException, BillHasPaymentsException,
     BillAlreadyEmittedException, PriceNotFoundError, DebitNoteValidationError,
-    CreditNoteValidationError,
+    CreditNoteValidationError, DeliveryNoteInvoiceValidationError,
+    DeliveryNoteAlreadyInvoicedException,
 )
 from arca.exceptions import WSAAAuthenticationError, WSFEEmissionError
 from core.tests.mocks import mock_bill, mock_bill_type, mock_client, mock_product, mock_product_price, mock_sale_type
@@ -231,14 +232,75 @@ def test_get_products_with_price_cliente_con_lista_usa_lista():
     price_repo.get_by_product_and_sale_type.assert_called_once()
 
 
+
+# ── Redondeo del precio unitario ───────────────────────────────────────────────
+
+@pytest.mark.parametrize('price, expected', [
+    (Decimal('2678.88'), Decimal('2700')),
+    (Decimal('4601'), Decimal('4700')),
+    (Decimal('744'), Decimal('800')),
+    (Decimal('2700'), Decimal('2700')),
+    (Decimal('2700.01'), Decimal('2800')),
+])
+def test_round_unit_price_redondea_para_arriba_a_la_centena(price, expected):
+    service, *_ = _make_service()
+
+    assert service._round_unit_price(price) == expected
+
+
+def test_get_products_with_price_remito_redondea_el_precio_de_la_lista():
+    service, _, __, ___, price_repo, ____ = _make_service()
+    price_repo.get_by_product_and_sale_type.return_value = mock_product_price(precio=Decimal('744'))
+    products = [{'producto': mock_product(), 'tipo_venta': mock_sale_type(), 'cantidad': Decimal('2')}]
+
+    result = service._get_products_with_price(mock_client(), mock_bill_type(codigo_afip=None), products)
+
+    assert result[0]['precio_aplicado'] == Decimal('800')
+
+
+def test_get_products_with_price_factura_redondea_el_precio_manual():
+    service, *_ = _make_service()
+    client = mock_client(lista_precios=None)
+    products = [{'producto': mock_product(), 'tipo_venta': mock_sale_type(), 'cantidad': Decimal('1'), 'precio_aplicado': Decimal('2678.88')}]
+
+    result = service._get_products_with_price(client, mock_bill_type(codigo_afip=1), products)
+
+    assert result[0]['precio_aplicado'] == Decimal('2700')
+
+
+@pytest.mark.parametrize('note_code', [3, 2])
+def test_get_products_with_price_notas_no_redondean(note_code):
+    service, *_ = _make_service()
+    products = [{'producto': mock_product(), 'tipo_venta': mock_sale_type(), 'cantidad': Decimal('1'), 'precio_aplicado': Decimal('2678.88')}]
+
+    result = service._get_products_with_price(mock_client(), mock_bill_type(codigo_afip=note_code), products)
+
+    assert result[0]['precio_aplicado'] == Decimal('2678.88')
+
+
+def test_create_bill_remito_calcula_el_total_con_el_precio_redondeado():
+    service, bill_repo, bill_product_repo, _, price_repo, __ = _make_service()
+    client = mock_client(cuenta_corriente=Decimal('0'))
+    price_repo.get_by_product_and_sale_type.return_value = mock_product_price(precio=Decimal('744'))
+    items = [{'producto': mock_product(), 'tipo_venta': mock_sale_type(), 'cantidad': Decimal('3')}]
+    bill_repo.create.return_value = _make_bill_mock()
+    bill_repo.get_last_receipt_number.return_value = 0
+
+    service.create_bill({'cliente': client, 'tipo_factura': mock_bill_type(codigo_afip=None), 'fecha': date.today(), 'items': items})
+
+    _, kwargs = bill_repo.create.call_args
+    assert kwargs['total'] == Decimal('2400')
+    assert bill_product_repo.create_products.call_args[0][1][0]['precio_aplicado'] == Decimal('800')
+    assert client.cuenta_corriente == Decimal('2400')
+
 def test_get_products_with_price_cliente_sin_lista_usa_precio_manual():
     service, _, __, ___, price_repo, ____ = _make_service()
     client = mock_client(lista_precios=None)
-    products = [{'producto': mock_product(), 'tipo_venta': mock_sale_type(), 'cantidad': Decimal('2'), 'precio_aplicado': Decimal('750')}]
+    products = [{'producto': mock_product(), 'tipo_venta': mock_sale_type(), 'cantidad': Decimal('2'), 'precio_aplicado': Decimal('700')}]
 
     result = service._get_products_with_price(client, mock_bill_type(codigo_afip=None), products)
 
-    assert result[0]['precio_aplicado'] == Decimal('750')
+    assert result[0]['precio_aplicado'] == Decimal('700')
     price_repo.get_by_product_and_sale_type.assert_not_called()
 
 
@@ -353,7 +415,9 @@ def test_create_bill_remito_numero_secuencial():
     service.create_bill({'cliente': client, 'tipo_factura': bill_type, 'fecha': date.today(), 'items': items})
 
     arca.emit_receipt.assert_not_called()
-    assert bill_mock.numero_comprobante == 5
+    _, kwargs = bill_repo.create.call_args
+    assert kwargs['receipt_number'] == 5
+    assert kwargs['cae'] is None
 
 
 def test_create_bill_remito_total_igual_a_subtotal():
@@ -416,8 +480,10 @@ def test_create_bill_electronica_guarda_cae():
     service.create_bill({'cliente': client, 'tipo_factura': bill_type, 'fecha': date.today(), 'items': items})
 
     arca.emit_receipt.assert_called_once()
-    assert bill_mock.cae == '99887766554433'
-    assert bill_mock.numero_comprobante == 42
+    _, kwargs = bill_repo.create.call_args
+    assert kwargs['receipt_number'] == 42
+    assert kwargs['cae'] == '99887766554433'
+    assert kwargs['cae_expiration'] == date(2026, 6, 30)
 
 
 def test_create_bill_nd_sin_factura_asociada_raises():
@@ -483,7 +549,7 @@ def test_create_bill_cliente_sin_lista_usa_precio_manual():
     service, bill_repo, bill_product_repo, client_repo, price_repo, arca = _make_service()
     client = mock_client(lista_precios=None, cuenta_corriente=Decimal("0"))
     bill_type = mock_bill_type(codigo_afip=None)
-    items = [{'producto': mock_product(), 'tipo_venta': mock_sale_type(), 'cantidad': Decimal('4'), 'precio_aplicado': Decimal('250')}]
+    items = [{'producto': mock_product(), 'tipo_venta': mock_sale_type(), 'cantidad': Decimal('4'), 'precio_aplicado': Decimal('300')}]
     bill_repo.create.return_value = _make_bill_mock()
     bill_repo.get_last_receipt_number.return_value = 0
 
@@ -491,11 +557,11 @@ def test_create_bill_cliente_sin_lista_usa_precio_manual():
 
     price_repo.get_by_product_and_sale_type.assert_not_called()
     _, kwargs = bill_repo.create.call_args
-    assert kwargs['subtotal'] == Decimal('1000')
-    assert kwargs['total'] == Decimal('1000')
+    assert kwargs['subtotal'] == Decimal('1200')
+    assert kwargs['total'] == Decimal('1200')
     saved_products = bill_product_repo.create_products.call_args[0][1]
-    assert saved_products[0]['precio_aplicado'] == Decimal('250')
-    assert client.cuenta_corriente == Decimal('1000')
+    assert saved_products[0]['precio_aplicado'] == Decimal('300')
+    assert client.cuenta_corriente == Decimal('1200')
 
 
 def test_create_bill_cliente_sin_lista_electronica_aplica_iva_sobre_precio_manual():
@@ -763,3 +829,181 @@ def test_create_bill_nc_pasa_cbte_asoc_a_arca():
     call_kwargs = arca.emit_receipt.call_args[1]
     assert call_kwargs['cbte_asoc']['tipo'] == 1
     assert call_kwargs['cbte_asoc']['nro'] == 1
+
+
+# ── Factura a partir de un remito ──────────────────────────────────────────────
+
+def _make_delivery_note(client, total=Decimal("10000")):
+    return mock_bill(cliente=client, total=total, tipo_factura=mock_bill_type(codigo_afip=None, descripcion="Remito"))
+
+
+def _create_invoice_from_delivery_note(service, client, delivery_note, price_repo, bill_repo):
+    items, entry = _make_items(qty=Decimal("10"), price=Decimal("1000"), iva_rate='10.5')
+    price_repo.get_by_product_and_sale_type.return_value = entry
+    bill_repo.create.return_value = _make_bill_mock()
+    service.create_bill({
+        'cliente': client, 'tipo_factura': mock_bill_type(codigo_afip=1, descripcion="Factura A"),
+        'fecha': date.today(), 'items': items, 'factura_asociada': delivery_note,
+    })
+
+
+def test_create_factura_desde_remito_reemplaza_al_remito_en_cuenta_corriente():
+    service, bill_repo, _, client_repo, price_repo, __ = _make_service()
+    # La cuenta corriente ya tiene el remito de la mañana (10.000).
+    client = mock_client(cuenta_corriente=Decimal("10000"))
+    delivery_note = _make_delivery_note(client, total=Decimal("10000"))
+
+    _create_invoice_from_delivery_note(service, client, delivery_note, price_repo, bill_repo)
+
+    # Queda solo la factura: 10.000 + IVA 10,5%.
+    assert client.cuenta_corriente == Decimal("11050.00")
+    client_repo.update_balance.assert_called_once_with(client)
+
+
+def test_create_factura_desde_remito_guarda_el_remito_asociado():
+    service, bill_repo, _, __, price_repo, ___ = _make_service()
+    client = mock_client()
+    delivery_note = _make_delivery_note(client)
+
+    _create_invoice_from_delivery_note(service, client, delivery_note, price_repo, bill_repo)
+
+    _, kwargs = bill_repo.create.call_args
+    assert kwargs['associated_bill'] is delivery_note
+
+
+def test_create_factura_desde_remito_no_informa_el_remito_a_arca():
+    service, bill_repo, _, __, price_repo, arca = _make_service()
+    client = mock_client()
+    delivery_note = _make_delivery_note(client)
+
+    _create_invoice_from_delivery_note(service, client, delivery_note, price_repo, bill_repo)
+
+    assert arca.emit_receipt.call_args[1]['cbte_asoc'] is None
+
+
+def test_create_factura_sin_remito_suma_su_total_a_cuenta_corriente():
+    service, bill_repo, _, __, price_repo, ___ = _make_service()
+    client = mock_client(cuenta_corriente=Decimal("0"))
+    items, entry = _make_items(qty=Decimal("10"), price=Decimal("1000"), iva_rate='10.5')
+    price_repo.get_by_product_and_sale_type.return_value = entry
+    bill_repo.create.return_value = _make_bill_mock()
+
+    service.create_bill({'cliente': client, 'tipo_factura': mock_bill_type(codigo_afip=1), 'fecha': date.today(), 'items': items})
+
+    assert client.cuenta_corriente == Decimal("11050.00")
+
+
+def test_create_factura_asociada_a_otra_factura_raises():
+    service, bill_repo, _, client_repo, price_repo, arca = _make_service()
+    client = mock_client()
+    invoice = mock_bill(cliente=client, cae='12345678901234', tipo_factura=mock_bill_type(codigo_afip=1))
+
+    with pytest.raises(DeliveryNoteInvoiceValidationError, match='solo puede asociarse a un remito'):
+        _create_invoice_from_delivery_note(service, client, invoice, price_repo, bill_repo)
+
+    bill_repo.create.assert_not_called()
+    client_repo.update_balance.assert_not_called()
+
+
+def test_create_factura_desde_remito_de_otro_cliente_raises():
+    service, bill_repo, _, __, price_repo, ___ = _make_service()
+    client = mock_client()
+    delivery_note = _make_delivery_note(mock_client())
+
+    with pytest.raises(DeliveryNoteInvoiceValidationError, match='otro cliente'):
+        _create_invoice_from_delivery_note(service, client, delivery_note, price_repo, bill_repo)
+
+    bill_repo.create.assert_not_called()
+
+
+def test_create_factura_desde_remito_ya_facturado_raises():
+    service, bill_repo, _, __, price_repo, ___ = _make_service()
+    client = mock_client()
+    delivery_note = _make_delivery_note(client)
+    delivery_note.comprobantes_asociados.exists.return_value = True
+
+    with pytest.raises(DeliveryNoteInvoiceValidationError, match='ya fue facturado'):
+        _create_invoice_from_delivery_note(service, client, delivery_note, price_repo, bill_repo)
+
+    bill_repo.create.assert_not_called()
+
+
+def test_create_remito_con_comprobante_asociado_raises():
+    service, bill_repo, _, __, price_repo, ___ = _make_service()
+    client = mock_client()
+    items, entry = _make_items()
+    price_repo.get_by_product_and_sale_type.return_value = entry
+
+    with pytest.raises(DeliveryNoteInvoiceValidationError):
+        service.create_bill({
+            'cliente': client, 'tipo_factura': mock_bill_type(codigo_afip=None),
+            'fecha': date.today(), 'items': items, 'factura_asociada': _make_delivery_note(client),
+        })
+
+    bill_repo.create.assert_not_called()
+
+
+def test_update_remito_facturado_raises():
+    service, bill_repo, _, client_repo, __, ___ = _make_service()
+    delivery_note = mock_bill(cae=None)
+    delivery_note.comprobantes_asociados.exists.return_value = True
+    bill_repo.get_by_id.return_value = delivery_note
+
+    with pytest.raises(DeliveryNoteAlreadyInvoicedException):
+        service.update_bill(1, {'fecha': date.today()})
+
+    bill_repo.save.assert_not_called()
+    client_repo.update_balance.assert_not_called()
+
+
+def test_delete_remito_facturado_raises():
+    service, bill_repo, _, client_repo, __, ___ = _make_service()
+    delivery_note = mock_bill(cae=None)
+    delivery_note.comprobantes_asociados.exists.return_value = True
+    bill_repo.get_by_id.return_value = delivery_note
+
+    with pytest.raises(DeliveryNoteAlreadyInvoicedException):
+        service.delete_bill(1)
+
+    bill_repo.delete.assert_not_called()
+    client_repo.update_balance.assert_not_called()
+
+
+# ── Un solo guardado por alta (la Auditoría registra solo el Alta) ────────────
+
+def test_create_remito_se_guarda_una_sola_vez():
+    service, bill_repo, _, __, price_repo, ___ = _make_service()
+    items, entry = _make_items()
+    price_repo.get_by_product_and_sale_type.return_value = entry
+    bill_repo.create.return_value = _make_bill_mock()
+    bill_repo.get_last_receipt_number.return_value = 0
+
+    service.create_bill({'cliente': mock_client(), 'tipo_factura': mock_bill_type(codigo_afip=None), 'fecha': date.today(), 'items': items})
+
+    bill_repo.create.assert_called_once()
+    bill_repo.save.assert_not_called()
+
+
+def test_create_factura_electronica_se_guarda_una_sola_vez():
+    service, bill_repo, _, __, price_repo, ___ = _make_service()
+    items, entry = _make_items()
+    price_repo.get_by_product_and_sale_type.return_value = entry
+    bill_repo.create.return_value = _make_bill_mock()
+
+    service.create_bill({'cliente': mock_client(), 'tipo_factura': mock_bill_type(codigo_afip=1), 'fecha': date.today(), 'items': items})
+
+    bill_repo.create.assert_called_once()
+    bill_repo.save.assert_not_called()
+
+
+def test_create_factura_rechazada_por_arca_no_guarda_nada():
+    service, bill_repo, bill_product_repo, client_repo, price_repo, ___ = _make_service(arca_raises=WSFEEmissionError("rechazo"))
+    items, entry = _make_items()
+    price_repo.get_by_product_and_sale_type.return_value = entry
+
+    with pytest.raises(WSFEEmissionError):
+        service.create_bill({'cliente': mock_client(), 'tipo_factura': mock_bill_type(codigo_afip=1), 'fecha': date.today(), 'items': items})
+
+    bill_repo.create.assert_not_called()
+    bill_product_repo.create_products.assert_not_called()
+    client_repo.update_balance.assert_not_called()

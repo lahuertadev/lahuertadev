@@ -4,8 +4,8 @@
 Enseñar a usar cada pantalla mientras el usuario hace la tarea real, sin depender de que otra persona le explique. Lo que se carga durante un tutorial queda guardado de verdad (ej. el cliente queda creado con los datos que cargó). Ver DEV-138.
 
 ## Alcance
-- Un tutorial por pantalla. Por ahora: Clientes, Facturación, Pagos de Clientes, Compras, Vacíos, Cheques emitidos y Pagos de Compras.
-- Botón flotante del **birrete**, abajo a la derecha, solo en las pantallas que tienen tutorial. Muestra únicamente el tutorial de esa pantalla.
+- Un tutorial por pantalla, salvo que la pantalla tenga flujos distintos que conviene enseñar por separado: Facturación tiene dos, la factura normal y la del remito del día (DEV-165). Por ahora: Clientes, Facturación, Facturar el remito del día, Pagos de Clientes, Compras, Vacíos, Cheques emitidos y Pagos de Compras.
+- Botón flotante del **birrete**, abajo a la derecha, solo en las pantallas que tienen tutorial. Muestra únicamente los tutoriales de esa pantalla.
 - Sección **Tutoriales** al final del menú lateral, con todos los tutoriales agrupados como el menú.
 - Registro por usuario del estado de cada tutorial: sin terminar, completado u omitido.
 - Oferta del tutorial desde el aviso de una novedad que lo tenga (ver `novedades.md`).
@@ -17,7 +17,8 @@ No incluye: datos de prueba ni modo "demo". Todo lo que se carga durante un tuto
 | Tutorial | Clave | Pantallas | Qué enseña |
 |---|---|---|---|
 | Clientes | `clients` | Clientes → Nuevo cliente | Alta de un cliente (la dirección con el buscador de Google, con o sin lista de precios, con o sin dirección de entrega, con sus contactos) y, en el listado, cómo ver el detalle, editar y eliminar. |
-| Facturación | `bills` | Facturación → Nueva factura | Qué hay en Facturas y en Remitos, y cómo hacer una factura (precio de la lista o a mano según el cliente). |
+| Facturación | `bills` | Facturación → Nueva factura | Qué hay en Facturas y en Remitos, y cómo hacer una factura (precio de la lista o a mano según el cliente, redondeado a la centena). |
+| Facturar el remito del día | `bills-delivery-note` | Facturación → Nueva factura | Cómo hacer la factura del remito de la mañana (DEV-165): elegir el remito a facturar, corregir los productos devueltos y confirmar; la factura reemplaza al remito en la cuenta corriente y en el reporte, y el remito queda bloqueado. |
 | Pagos de Clientes | `client-payments` | Pagos de Clientes → Nuevo pago | Registrar un pago (con uno o varios cheques si es con cheque) y las acciones del listado, incluida Anular. |
 | Compras | `purchases` | Compras → Nueva compra → Carga simple o Carga masiva | Diferencia entre carga simple y masiva y dos caminos (DEV-158): se elige una de las dos y el tutorial sigue con esa. Cargar una compra simple, o una fila de la carga masiva, con el importe total (el paso del detalle de productos solo lo muestra, porque es opcional), y las acciones del listado (ver, editar y anular; desde DEV-159 una compra se anula en lugar de eliminarse). |
 | Vacíos | `empty-movements` | Vacíos → Nuevo movimiento → Carga de vacíos | Diferencia entre carga y devolución, cargar un movimiento (proveedor, fecha, comprobante y renglones) y las acciones del listado. |

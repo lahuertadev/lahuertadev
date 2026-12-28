@@ -94,6 +94,41 @@ class TestBillRepository:
     def test_get_by_id_not_found_returns_none(self):
         assert self.repository.get_by_id(9999) is None
 
+    def test_create_guarda_numero_y_cae_en_el_alta(self):
+        bill = self.repository.create(
+            client=self.client, bill_type=self.bill_type_b, date=date.today(),
+            subtotal=Decimal("1000.00"), total=Decimal("1105.00"),
+            receipt_number=42, cae="99887766554433", cae_expiration=date(2026, 6, 30),
+        )
+
+        saved = Factura.objects.get(id=bill.id)
+        assert saved.numero_comprobante == 42
+        assert saved.cae == "99887766554433"
+        assert saved.cae_vto == date(2026, 6, 30)
+        assert list(saved.history.values_list('history_type', flat=True)) == ['+']
+
+    # ── facturado ──────────────────────────────────────────────────────────────
+
+    def test_remito_con_factura_asociada_queda_facturado(self):
+        delivery_note = self._create_bill()
+        invoice_type = make_bill_type(descripcion="Factura A", abreviatura="A2", codigo_afip=1)
+        make_bill(cliente=self.client, tipo_factura=invoice_type, factura_asociada=delivery_note)
+
+        assert self.repository.get_by_id(delivery_note.id).facturado is True
+        assert self.repository.get_all().get(id=delivery_note.id).facturado is True
+
+    def test_remito_sin_factura_no_queda_facturado(self):
+        delivery_note = self._create_bill()
+
+        assert self.repository.get_by_id(delivery_note.id).facturado is False
+
+    def test_factura_con_nota_de_debito_no_queda_facturada(self):
+        invoice = self._create_bill(bill_type=self.bill_type_b)
+        debit_note_type = make_bill_type(descripcion="Nota de Débito B", abreviatura="D2", codigo_afip=7)
+        make_bill(cliente=self.client, tipo_factura=debit_note_type, factura_asociada=invoice)
+
+        assert self.repository.get_by_id(invoice.id).facturado is False
+
     # ── create ─────────────────────────────────────────────────────────────────
 
     def test_create_persiste_subtotal_y_total(self):

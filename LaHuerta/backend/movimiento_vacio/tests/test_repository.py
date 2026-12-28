@@ -154,6 +154,16 @@ class TestContainers:
         assert lines.count() == 2
         assert lines.get(tipo_contenedor=crate).cantidad == 18
 
+    def test_create_containers_deja_los_renglones_en_el_historial(self):
+        '''Se crean en bloque: igual tienen que quedar en la auditoría (DEV-156).'''
+        movement = _make_movement(_make_supplier())
+        crate = _make_container_type('Cajón Test')
+
+        self.repo.create_containers(movement, [_container_data(crate, 18, Decimal('4000.00'))])
+
+        history = MovimientoVacioContenedor.history.filter(movimiento_vacio_id=movement.id, history_type='+')
+        assert [(record.tipo_contenedor_id, record.cantidad) for record in history] == [(crate.id, 18)]
+
     def test_replace_containers_reemplaza_solo_los_del_movimiento(self):
         supplier = _make_supplier()
         movement_a = _make_movement(supplier)

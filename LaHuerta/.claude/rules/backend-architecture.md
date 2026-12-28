@@ -39,6 +39,15 @@ Toda constante de una app (valores fijos, mapeos, listas de opciones, `TextChoic
 - Los demás archivos de la app la importan desde ahí (`from .constants import DEFAULT_VALIDITY_DAYS`).
 - Excepción: las migraciones **no** importan constantes de la app. Una migración es una foto del momento en que se aplicó; si importara la constante y esta cambiara, la misma migración cargaría otros datos en una base nueva. En migraciones, el valor va escrito literal.
 
+## Auditoría (quién y cuándo)
+Convención definida en DEV-156. Detalle en `docs/funcionalidades/auditoria.md`.
+- Todo modelo con impacto en dinero o estado (pagos, cheques, compras, facturas, gastos, cuentas corrientes y sus tablas de detalle) declara `history = HistoricalRecords(table_name='<tabla>_historial')` de `django-simple-history`. Los catálogos no.
+- No agregar columnas `creado_por` / `modificado_por`: el usuario, la fecha y el tipo de cambio salen del historial.
+- El usuario lo toma el middleware de la sesión: no se pasa desde la view al service.
+- En un modelo auditado no usar `bulk_create`, `bulk_update` ni `QuerySet.update()`, que no guardan historial: usar `bulk_create_with_history` / `bulk_update_with_history` de `simple_history.utils`.
+- Si la entidad se consulta por pantalla, sumarla a `AUDITED_ENTITIES` en `auditoria/constants.py`, con su sección (`label`), el nombre del registro (`record_label`) y, si se anula, su campo y valor de anulado. En el frontend, a `AUDIT_SECTIONS` de `constants/audit.js`.
+- Un modelo que empieza a auditarse con datos ya cargados necesita su versión inicial (como `auditoria/0001_estado_inicial`): una migración de datos nueva que la cree para ese modelo, con el motivo "Estado al iniciar la auditoría". Sin ella, el primer cambio de cada registro no muestra qué valores cambió.
+
 ## Views
 - Deben ser delgadas.
 - Deben coordinar request, serializer, repository/service y response.

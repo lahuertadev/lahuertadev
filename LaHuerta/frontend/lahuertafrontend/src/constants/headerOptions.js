@@ -15,6 +15,7 @@ import AccountBalanceOutlinedIcon from '@mui/icons-material/AccountBalanceOutlin
 import LocalOfferOutlinedIcon from '@mui/icons-material/LocalOfferOutlined';
 import BarChartOutlinedIcon from '@mui/icons-material/BarChartOutlined';
 import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettingsOutlined';
+import ManageSearchOutlinedIcon from '@mui/icons-material/ManageSearchOutlined';
 import SchoolOutlinedIcon from '@mui/icons-material/SchoolOutlined';
 import StraightenOutlinedIcon from '@mui/icons-material/StraightenOutlined';
 import ViewInArOutlinedIcon from '@mui/icons-material/ViewInArOutlined';
@@ -84,6 +85,13 @@ export const headerOptions = [
     text: 'Usuarios',
     icon: <AdminPanelSettingsOutlinedIcon sx={iconSx} />,
     path: '/user',
+    roles: ['superuser'],
+  },
+  // Auditoría de operaciones (DEV-156): quién y cuándo hizo cada cambio. Solo el socio.
+  {
+    text: 'Auditoría',
+    icon: <ManageSearchOutlinedIcon sx={iconSx} />,
+    path: '/audit',
     roles: ['superuser'],
   },
   // Guía de uso: `bottom` la ubica al pie del menú, separada de las secciones (DEV-138).

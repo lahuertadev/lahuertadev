@@ -1,4 +1,5 @@
 from django.db import models
+from simple_history.models import HistoricalRecords
 from producto.models import Producto
 from factura.models import Factura
 from tipo_venta.models import TipoVenta
@@ -13,6 +14,8 @@ class FacturaProducto(models.Model):
     precio_aplicado = models.DecimalField(max_digits=10, decimal_places=2)
     iva_rate = models.DecimalField(max_digits=5, decimal_places=2, default=10.5)
     
+
+    history = HistoricalRecords(table_name='factura_producto_historial')
 
     class Meta:
         db_table = 'factura_producto'

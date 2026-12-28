@@ -17,6 +17,9 @@ import RoundedCheckbox from '../RoundedCheckbox';
  *                         { field, headerName, flex?, width?, minWidth?, renderCell? }
  *                         Si una columna no tiene `flex` ni `width`, se le calcula
  *                         minWidth en base al header vs. el contenido más largo.
+ *                         hiddenOnMobile: true la oculta en mobile; mobileOnly: true la muestra solo en mobile
+ *                         (ej. una columna que resume varias de desktop). mobileFlex: su ancho relativo en mobile
+ *                         (default 1, igual para todas).
  *                         truncateAtMaxChars: true corta el texto en MAX_CONTENT_CHARS caracteres con "…",
  *                         en web y en mobile, y lo muestra completo en el tooltip (ej. nombres de clientes).
  *   onEdit            — (id) => void
@@ -340,9 +343,9 @@ export default function DataGridDemo({
           const base = col.mobileHeaderName
             ? { ...col, headerName: col.mobileHeaderName, sortable: false }
             : { ...col, sortable: false };
-          return { ...base, flex: 1, minWidth: undefined };
+          return { ...base, flex: col.mobileFlex || 1, minWidth: undefined };
         })
-    : columns;
+    : columns.filter(col => !col.mobileOnly);
 
   const actionColumns = isMobile ? [] : (groupActions ? [groupedActionsColumn] : [
     detailColumn,

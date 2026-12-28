@@ -1,4 +1,5 @@
 from django.db.models import Q
+from simple_history.utils import bulk_create_with_history
 from .models import PagoCompra, ImputacionPago, PagoCompraCheque, PagoCompraChequePropio
 from compra.constants import BuyState
 from .constants import PAYMENT_KIND_PURCHASE, PAYMENT_KIND_ON_ACCOUNT
@@ -84,10 +85,10 @@ class PurchasePaymentRepository(IPurchasePaymentRepository):
         Las imputaciones a compras anuladas se conservan como registro.
         '''
         payment.purchase_applications.filter(compra__estado_compra=BuyState.VIGENTE).delete()
-        ImputacionPago.objects.bulk_create([
+        bulk_create_with_history([
             ImputacionPago(pago_compra=payment, compra=buy, importe=amount)
             for buy, amount in applications
-        ])
+        ], ImputacionPago)
         getattr(payment, '_prefetched_objects_cache', {}).pop('purchase_applications', None)
 
     def get_purchase_applications_newest_first(self, payment):

@@ -11,16 +11,20 @@ from .exceptions import (
     PriceNotFoundError,
     DebitNoteValidationError,
     CreditNoteValidationError,
+    DeliveryNoteInvoiceValidationError,
+    DeliveryNoteAlreadyInvoicedException,
     )
 from arca.service import ARCAService
-from arca.exceptions import WSAAAuthenticationError, WSFEEmissionError
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, ROUND_HALF_UP, ROUND_CEILING
 from .constants import (
+    INVOICE_CODES,
+    NOTE_CODES,
     DEBIT_NOTE_CODES, 
     DEBIT_NOTE_TO_INVOICE_CODE, 
     CREDIT_NOTE_CODES, 
     CREDIT_NOTE_TO_INVOICE_CODE, 
     MANUAL_PRICE_CODES, 
+    PRICE_ROUNDING_STEP,
     AFIP_IVA_CODES
     )
 from collections import defaultdict
@@ -54,10 +58,24 @@ class BillService:
         if bill_type.codigo_afip in CREDIT_NOTE_CODES:
             self._validate_credit_note(bill_type, associated_bill)
 
+        # Una factura puede salir del remito del día: lo reemplaza en la cuenta corriente.
+        invoiced_delivery_note = None
+        if bill_type.codigo_afip in INVOICE_CODES and associated_bill:
+            self._validate_delivery_note_invoice(client, associated_bill)
+            invoiced_delivery_note = associated_bill
+        elif bill_type.codigo_afip not in NOTE_CODES and associated_bill:
+            raise DeliveryNoteInvoiceValidationError(
+                'Solo las facturas y las notas de débito o crédito pueden tener un comprobante asociado.'
+            )
+
         products_with_price = self._get_products_with_price(client, bill_type, products)
 
         subtotal = self._calculate_total_amount(products_with_price)
         total = self._compute_total(products_with_price, bill_type)
+
+        # El número (y en los electrónicos el CAE) se obtiene antes de guardar, así el comprobante
+        # se guarda una sola vez y la Auditoría registra solo su Alta.
+        receipt = self._issue_receipt(bill_type, client, associated_bill, data['fecha'], subtotal, total, products_with_price)
 
         bill = self.bill_repository.create(
             client=client,
@@ -66,6 +84,9 @@ class BillService:
             subtotal=subtotal,
             total=total,
             associated_bill=associated_bill,
+            receipt_number=receipt['numero_comprobante'],
+            cae=receipt.get('cae'),
+            cae_expiration=receipt.get('cae_vto'),
         )
 
         self.bill_product_repository.create_products(bill, products_with_price)
@@ -74,38 +95,40 @@ class BillService:
             client.cuenta_corriente -= total
         else:
             client.cuenta_corriente += total
+        if invoiced_delivery_note:
+            client.cuenta_corriente -= invoiced_delivery_note.total
         self.client_repository.update_balance(client)
 
-        if bill_type.codigo_afip is not None:
-            try:
-                cbte_asoc = None
-                if associated_bill:
-                    cbte_asoc = {
-                        'tipo': associated_bill.tipo_factura.codigo_afip,
-                        'nro': associated_bill.numero_comprobante,
-                    }
-                arca_result = self.arca_service.emit_receipt(
-                    tipo_cbte=bill_type.codigo_afip,
-                    importe_total=float(total),
-                    importe_neto=float(subtotal),
-                    iva_breakdown=self._build_iva_breakdown(products_with_price),
-                    fecha=data['fecha'],
-                    cuit_receptor=client.cuit,
-                    condicion_iva_receptor_id=client.condicion_IVA.codigo_afip,
-                    cbte_asoc=cbte_asoc,
-                )
-                bill.numero_comprobante = arca_result['numero_comprobante']
-                bill.cae = arca_result['cae']
-                bill.cae_vto = arca_result['cae_vto']
-                self.bill_repository.save(bill)
-            except (WSAAAuthenticationError, WSFEEmissionError):
-                raise
-        else:
-            last_number = self.bill_repository.get_last_receipt_number(bill_type.id)
-            bill.numero_comprobante = last_number + 1
-            self.bill_repository.save(bill)
-
         return bill
+
+    def _issue_receipt(self, bill_type, client, associated_bill, date, subtotal, total, products_with_price) -> dict:
+        '''
+        Numera el comprobante antes de guardarlo:
+        - Electrónico: lo emite en ARCA y devuelve numero_comprobante, cae y cae_vto. Si ARCA lo
+          rechaza, la excepción corta el alta y no se guarda nada.
+        - Remito: el siguiente número de su tipo.
+        '''
+        if bill_type.codigo_afip is None:
+            last_number = self.bill_repository.get_last_receipt_number(bill_type.id)
+            return {'numero_comprobante': last_number + 1}
+
+        # El remito no existe en ARCA: solo las ND y NC se informan con su factura.
+        cbte_asoc = None
+        if associated_bill and bill_type.codigo_afip in NOTE_CODES:
+            cbte_asoc = {
+                'tipo': associated_bill.tipo_factura.codigo_afip,
+                'nro': associated_bill.numero_comprobante,
+            }
+        return self.arca_service.emit_receipt(
+            tipo_cbte=bill_type.codigo_afip,
+            importe_total=float(total),
+            importe_neto=float(subtotal),
+            iva_breakdown=self._build_iva_breakdown(products_with_price),
+            fecha=date,
+            cuit_receptor=client.cuit,
+            condicion_iva_receptor_id=client.condicion_IVA.codigo_afip,
+            cbte_asoc=cbte_asoc,
+        )
 
     @transaction.atomic
     def update_bill(self, bill_id: int, data: dict):
@@ -117,6 +140,11 @@ class BillService:
         if bill.cae:
             raise BillAlreadyEmittedException(
                 'La factura ya fue emitida por AFIP y no puede modificarse.'
+            )
+
+        if bill.comprobantes_asociados.exists():
+            raise DeliveryNoteAlreadyInvoicedException(
+                'El remito ya fue facturado y no puede modificarse.'
             )
 
         old_total_amount = bill.total
@@ -158,6 +186,11 @@ class BillService:
         if bill.cae:
             raise BillAlreadyEmittedException(
                 'La factura ya fue emitida por AFIP y no puede eliminarse.'
+            )
+
+        if bill.comprobantes_asociados.exists():
+            raise DeliveryNoteAlreadyInvoicedException(
+                'El remito ya fue facturado y no puede eliminarse.'
             )
 
         if bill.pagofactura_set.exists():
@@ -208,12 +241,27 @@ class BillService:
                 f'a una Factura {letter}.'
             )
 
+    def _validate_delivery_note_invoice(self, client, delivery_note):
+        if delivery_note.tipo_factura.codigo_afip is not None:
+            raise DeliveryNoteInvoiceValidationError(
+                'Una factura solo puede asociarse a un remito.'
+            )
+        if delivery_note.cliente_id != client.id:
+            raise DeliveryNoteInvoiceValidationError(
+                'El remito elegido es de otro cliente.'
+            )
+        if delivery_note.comprobantes_asociados.exists():
+            raise DeliveryNoteInvoiceValidationError(
+                'El remito elegido ya fue facturado.'
+            )
+
     def _get_products_with_price(self, client, bill_type, products: list[dict]) -> list[dict]:
         '''
         Decide de dónde sale el precio de cada ítem:
         - ND/NC: precio manual.
         - Cliente sin lista de precios: precio manual.
         - Resto: precio de la lista del cliente.
+        En facturas y remitos el precio unitario se redondea para arriba a la centena.
         '''
         if bill_type.codigo_afip in MANUAL_PRICE_CODES:
             return self._use_manual_prices(
@@ -222,13 +270,25 @@ class BillService:
             )
 
         if not client.lista_precios_id:
-            return self._use_manual_prices(
+            products_with_price = self._use_manual_prices(
                 products,
                 f'El cliente {client.razon_social} no tiene lista de precios: '
                 'el precio debe ingresarse manualmente.',
             )
+        else:
+            products_with_price = self._resolve_prices(client, products)
 
-        return self._resolve_prices(client, products)
+        return [
+            {**product, 'precio_aplicado': self._round_unit_price(product['precio_aplicado'])}
+            for product in products_with_price
+        ]
+
+    def _round_unit_price(self, price) -> Decimal:
+        '''
+        Redondea el precio unitario para arriba a la centena: 2.678,88 → 2.700.
+        '''
+        steps = (Decimal(str(price)) / PRICE_ROUNDING_STEP).to_integral_value(rounding=ROUND_CEILING)
+        return steps * PRICE_ROUNDING_STEP
 
     def _use_manual_prices(self, products: list[dict], reason: str) -> list[dict]:
         for product in products:

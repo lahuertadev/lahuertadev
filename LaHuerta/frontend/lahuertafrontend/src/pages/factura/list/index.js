@@ -18,6 +18,7 @@ const mapBills = (filterFn) => (data) =>
       billType: bill.tipo_factura.descripcion,
       amount: formatCurrency(bill.total),
       cae: bill.cae,
+      invoiced: bill.facturado,
     }));
 
 const buildTabsData = (facturaOptions, remitoOptions) => [
@@ -71,10 +72,10 @@ const buildTabsData = (facturaOptions, remitoOptions) => [
         { label: 'Fecha desde',  name: 'fecha_desde',     type: 'date' },
         { label: 'Fecha hasta',  name: 'fecha_hasta',     type: 'date' },
       ],
-      canDelete: (row) => !row.cae,
-      canEdit: (row) => !row.cae,
-      editDisabledReason: 'Ya tiene CAE: no se puede editar',
-      deleteDisabledReason: 'Ya tiene CAE: no se puede eliminar',
+      canDelete: (row) => !row.cae && !row.invoiced,
+      canEdit: (row) => !row.cae && !row.invoiced,
+      editDisabledReason: 'Ya fue facturado: no se puede editar',
+      deleteDisabledReason: 'Ya fue facturado: no se puede eliminar',
       title: 'Remitos',
       subtitle: 'Remitos de entrega, sin emisión en ARCA.',
       deleteSuccessMessage: (count) =>

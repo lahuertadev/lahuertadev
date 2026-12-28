@@ -3,7 +3,7 @@
 Aplicar esta regla al terminar cualquier funcionalidad nueva o al modificar una pantalla que tenga tutorial (ver DEV-138 y `docs/funcionalidades/tutoriales.md`).
 
 ## Principio
-Cada pantalla con una tarea que el usuario tiene que aprender tiene su tutorial guiado: uno por pantalla, que se muestra en el botón del birrete y en la sección Tutoriales del menú. Los tutoriales y sus pasos están en la base de datos (app `tutorial`, tablas `tutorial` y `tutorial_paso`) y se cargan con migraciones de datos, en la misma rama que el cambio. El frontend no tiene datos de tutoriales.
+Cada pantalla con una tarea que el usuario tiene que aprender tiene su tutorial guiado: uno por pantalla, salvo que tenga flujos distintos que conviene enseñar por separado (ej. Facturación: la factura normal y la del remito del día). Se muestran en el botón del birrete y en la sección Tutoriales del menú. Los tutoriales y sus pasos están en la base de datos (app `tutorial`, tablas `tutorial` y `tutorial_paso`) y se cargan con migraciones de datos, en la misma rama que el cambio. El frontend no tiene datos de tutoriales.
 
 Lo que conecta cada paso con su pantalla está en el código del frontend y tiene que coincidir con la base:
 - el atributo `data-tour="<nombre>"` de cada elemento (campo `elemento` del paso, y `listo_cuando`);

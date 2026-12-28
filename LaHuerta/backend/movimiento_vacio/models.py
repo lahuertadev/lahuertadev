@@ -1,4 +1,5 @@
 from django.db import models
+from simple_history.models import HistoricalRecords
 from proveedor.models import Proveedor
 from tipo_contenedor.models import TipoContenedor
 from .constants import EmptyMovementType
@@ -18,6 +19,8 @@ class MovimientoVacio(models.Model):
     def __str__(self):
         return f'{self.tipo} {self.fecha} (Proveedor: {self.proveedor})'
 
+    history = HistoricalRecords(table_name='movimiento_vacio_historial')
+
     class Meta:
         db_table = 'movimiento_vacio'
 
@@ -30,6 +33,8 @@ class MovimientoVacioContenedor(models.Model):
     tipo_contenedor = models.ForeignKey(TipoContenedor, on_delete=models.PROTECT)
     cantidad = models.PositiveIntegerField()
     precio_unitario = models.DecimalField(max_digits=10, decimal_places=2)
+
+    history = HistoricalRecords(table_name='movimiento_vacio_contenedor_historial')
 
     class Meta:
         db_table = 'movimiento_vacio_contenedor'

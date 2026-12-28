@@ -104,3 +104,5 @@ export const purchasePaymentUrl = `${API_BASE}/purchase-payment/`;
 //! Empty Movement (Movimiento Vacío)
 export const emptyMovementUrl = `${API_BASE}/empty-movement/`;
 
+//! Audit (auditoría de operaciones, solo Socio)
+export const auditUrl = `${API_BASE}/audit/`;

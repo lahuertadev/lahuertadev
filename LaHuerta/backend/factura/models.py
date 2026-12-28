@@ -1,4 +1,5 @@
 from django.db import models
+from simple_history.models import HistoricalRecords
 from tipo_factura.models import TipoFactura
 from cliente.models import Cliente
 
@@ -12,11 +13,13 @@ class Factura(models.Model):
     cae = models.CharField(max_length=14, null=True, blank=True)
     cae_vto = models.DateField(null=True, blank=True)
     factura_asociada = models.ForeignKey(
-        'self', null=True, blank=True, on_delete=models.PROTECT, related_name='notas_debito'
+        'self', null=True, blank=True, on_delete=models.PROTECT, related_name='comprobantes_asociados'
     )
 
     def __str__(self):
         return f'{self.fecha} (Total: {self.total})'
+
+    history = HistoricalRecords(table_name='factura_historial')
 
     class Meta:
         db_table = 'factura' 

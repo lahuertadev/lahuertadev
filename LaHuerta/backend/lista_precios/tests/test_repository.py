@@ -1,6 +1,7 @@
 import pytest
 from django.db import IntegrityError
 
+from cliente.models import Cliente
 from lista_precios.models import ListaPrecios
 from lista_precios.repositories import PricesListRepository
 from lista_precios_producto.models import ListaPreciosProducto
@@ -176,6 +177,19 @@ class TestPricesListRepository:
         assert client_with_old_list.lista_precios_id == new_list.id
         assert client_without_list.lista_precios_id == new_list.id
         assert untouched_client.lista_precios_id == old_list.id
+
+    def test_assign_to_clients_deja_el_cambio_en_el_historial_de_cada_cliente(self):
+        '''Se asigna en bloque: igual tiene que quedar en la auditoría del cliente (DEV-156).'''
+        new_list = make_price_list(nombre="Lista Nueva", descripcion="D")
+        old_list = make_price_list(nombre="Lista Vieja", descripcion="D")
+        client = self._create_client('20555555555', 'Cliente Con Lista', old_list)
+        untouched_client = self._create_client('20777777777', 'Cliente No Elegido', old_list)
+
+        self.repository.assign_to_clients(new_list, [client.id])
+
+        last_version = Cliente.history.filter(id=client.id).latest('history_date', 'history_id')
+        assert (last_version.history_type, last_version.lista_precios_id) == ('~', new_list.id)
+        assert not Cliente.history.filter(id=untouched_client.id, history_type='~').exists()
 
     # ------------------------- DUPLICATE -----------------------
     def test_generate_unique_name_no_collision(self):

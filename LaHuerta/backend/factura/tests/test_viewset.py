@@ -13,6 +13,7 @@ from factura.interfaces import IBillRepository
 from factura.exceptions import (
     BillNotFoundException, BillHasPaymentsException,
     BillAlreadyEmittedException, PriceNotFoundError, DebitNoteValidationError,
+    DeliveryNoteInvoiceValidationError, DeliveryNoteAlreadyInvoicedException,
 )
 from arca.exceptions import WSAAAuthenticationError, WSFEEmissionError
 from core.tests.factories import make_bill_type, make_client, make_price_list, make_product, make_sale_type, make_vat_condition
@@ -42,10 +43,12 @@ class FakeBillRepo(IBillRepository):
     def get_by_id(self, id):
         return self._items.get(int(id))
 
-    def create(self, client, bill_type, date, subtotal, total, associated_bill=None):
+    def create(self, client, bill_type, date, subtotal, total, associated_bill=None,
+               receipt_number=None, cae=None, cae_expiration=None):
         bill = _mock_bill_without_products(
             id=self._counter, cliente=client, tipo_factura=bill_type, fecha=date,
             subtotal=subtotal, total=total, factura_asociada=associated_bill,
+            numero_comprobante=receipt_number, cae=cae, cae_vto=cae_expiration,
         )
         self._items[self._counter] = bill
         self._counter += 1
@@ -315,3 +318,58 @@ def test_destroy_ok(factory, viewset, mock_service):
     request = factory.delete("/bill/1/")
     response = viewset.destroy(Request(request, parsers=[JSONParser()]), pk=1)
     assert response.status_code == 204
+
+
+# ── Factura a partir de un remito ──────────────────────────────────────────────
+
+@pytest.mark.django_db
+def test_create_delivery_note_invoice_validation_error_returns_400(factory, viewset, mock_service, fk_data):
+    cliente, bill_type, producto, tipo_venta = fk_data
+    mock_service.create_bill.side_effect = DeliveryNoteInvoiceValidationError("El remito elegido ya fue facturado.")
+
+    request = factory.post("/bill/", {
+        "cliente": cliente.id, "tipo_factura": bill_type.id,
+        "fecha": str(date.today()),
+        "items": [{"producto": producto.id, "tipo_venta": tipo_venta.id, "cantidad": "5"}],
+    }, format="json")
+    response = viewset.create(Request(request, parsers=[JSONParser()]))
+    assert response.status_code == 400
+    assert response.data["detail"] == "El remito elegido ya fue facturado."
+
+
+@pytest.mark.django_db
+def test_create_ok_devuelve_facturado_false(factory, viewset, mock_service, fk_data):
+    cliente, bill_type, producto, tipo_venta = fk_data
+    mock_service.create_bill.return_value = _make_bill_mock(cliente, bill_type)
+
+    request = factory.post("/bill/", {
+        "cliente": cliente.id, "tipo_factura": bill_type.id,
+        "fecha": str(date.today()),
+        "items": [{"producto": producto.id, "tipo_venta": tipo_venta.id, "cantidad": "5"}],
+    }, format="json")
+    response = viewset.create(Request(request, parsers=[JSONParser()]))
+    assert response.status_code == 201
+    assert response.data["facturado"] is False
+
+
+def test_update_remito_facturado_returns_409(factory, viewset, mock_service):
+    mock_service.update_bill.side_effect = DeliveryNoteAlreadyInvoicedException("El remito ya fue facturado y no puede modificarse.")
+    request = factory.put("/bill/1/", {"fecha": str(date.today())}, format="json")
+    response = viewset.update(Request(request, parsers=[JSONParser()]), pk=1)
+    assert response.status_code == 409
+    assert "facturado" in response.data["detail"]
+
+
+def test_partial_update_remito_facturado_returns_409(factory, viewset, mock_service):
+    mock_service.update_bill.side_effect = DeliveryNoteAlreadyInvoicedException("El remito ya fue facturado y no puede modificarse.")
+    request = factory.patch("/bill/1/", {"fecha": str(date.today())}, format="json")
+    response = viewset.partial_update(Request(request, parsers=[JSONParser()]), pk=1)
+    assert response.status_code == 409
+
+
+def test_destroy_remito_facturado_returns_409(factory, viewset, mock_service):
+    mock_service.delete_bill.side_effect = DeliveryNoteAlreadyInvoicedException("El remito ya fue facturado y no puede eliminarse.")
+    request = factory.delete("/bill/1/")
+    response = viewset.destroy(Request(request, parsers=[JSONParser()]), pk=1)
+    assert response.status_code == 409
+    assert "facturado" in response.data["detail"]
