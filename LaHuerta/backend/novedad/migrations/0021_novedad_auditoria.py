@@ -1,7 +1,7 @@
 from datetime import date, timedelta
 from django.db import migrations
 
-PUBLISHED_AT = date(2026, 12, 23)
+PUBLISHED_AT = date(2026, 12, 27)
 TITLE = 'Auditoría: quién hizo cada cambio y cuándo'
 
 

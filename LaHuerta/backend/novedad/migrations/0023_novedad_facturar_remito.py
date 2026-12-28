@@ -1,7 +1,7 @@
 from datetime import date, timedelta
 from django.db import migrations
 
-PUBLISHED_AT = date(2026, 12, 26)
+PUBLISHED_AT = date(2026, 12, 27)
 TITLE = 'Facturar el remito del día sin duplicar la deuda'
 
 
