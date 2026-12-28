@@ -18,7 +18,10 @@ class TutorialResponseSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Tutorial
-        fields = ['clave', 'titulo', 'descripcion', 'seccion', 'rol_destino', 'orden', 'estado', 'pasos']
+        fields = [
+            'clave', 'titulo', 'descripcion', 'seccion', 'rol_destino', 'orden', 'video', 'video_titulo',
+            'estado', 'pasos',
+        ]
 
 
 class TutorialProgressResponseSerializer(serializers.ModelSerializer):

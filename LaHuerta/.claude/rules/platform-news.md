@@ -60,9 +60,35 @@ class Migration(migrations.Migration):
 - **descripcion:** una o dos oraciones para el usuario, sin términos técnicos (máx. 500 caracteres; en el Inicio se ven dos líneas).
 - **pantalla_nombre / pantalla_url:** la pantalla donde se usa el cambio (ruta del frontend, ej. `/bill/`). Vacíos si no aplica a una pantalla.
 - **rol_destino:** vacío si es para todos; un rol (`administrator`, `employee`) si solo lo usa ese rol.
+- **video:** opcional, el video del paso a paso (DEV-166). Ver la sección "Video del paso a paso".
 - **tutorial:** el tutorial guiado del cambio, si tiene (DEV-138): en la migración, `Tutorial.objects.filter(clave='...').first()` con `apps.get_model('tutorial', 'Tutorial')`, y la migración depende de la de `tutorial` que lo crea. En el Inicio se ofrece "Ver tutorial" mientras el usuario no lo complete.
+
+## Video del paso a paso
+Convención definida en DEV-166. Al crear la novedad (y el tutorial, si tiene), evaluar si el cambio lleva un video corto que muestre el paso a paso. Lo graba un script: **no se graba a mano**.
+
+### Cuándo corresponde
+Solo si realmente lo amerita: un flujo de **varios pasos** que el texto de la novedad no alcanza a mostrar.
+- Sí: facturar el remito del día, un pago repartido entre varias compras, buscar la dirección con Google Maps, una pantalla nueva con filtros y detalle (Auditoría).
+- No: un cambio que se entiende con la descripción (ej. el redondeo de precios, cargar una compra solo con el total), ajustes visuales, validaciones o reglas que no cambian cómo se usa la pantalla, cosas que no se pueden grabar (la vista de impresión del navegador).
+
+Si hay dudas, preguntar al usuario antes de grabarlo.
+
+### Cómo crearlo
+1. **Escenario:** `tools/news-videos/scenarios/<tema>.js`, con `prepare(ruta)`, `start()` y las acciones (`click`, `type`, `hover`, `scrollTo`, `sleep`). Referencia: `facturar-remito.js`. Ver `tools/news-videos/README.md`.
+   - Que dure entre 15 y 30 segundos.
+   - **No confirmar** operaciones con efectos reales (ARCA, cuenta corriente, stock): terminar señalando el botón sin tocarlo.
+   - Datos de la base local que se vean como de prueba. Una dirección, si hace falta, pública y genérica (no la de un cliente).
+   - Si para mostrar el flujo faltan datos en la base local (ej. dos compras pendientes del mismo proveedor), cargarlos por la API (no directo en la base) y avisarle al usuario qué se cargó.
+2. **Grabar** con la app levantada: `cd tools/news-videos && npm run record -- <tema>`. Queda en `frontend/lahuertafrontend/public/videos/novedades/<tema>.mp4`.
+3. **Revisarlo** antes de darlo por bueno: extraer cuadros con el ffmpeg de `tools/news-videos` (ver README) y mirar que el flujo se entienda, que haga el scroll y que termine en el lugar correcto.
+4. **Asignarlo con una migración de datos:**
+   - a la novedad: `video='/videos/novedades/<tema>.mp4'` (app `novedad`; referencia `0027_novedad_videos.py`);
+   - al tutorial de esa pantalla, si tiene: `video` y, si el video muestra solo una parte del tutorial, `video_titulo` (qué muestra, ej. "Buscar la dirección con Google"). App `tutorial`; referencia `0023_tutorial_videos.py`. Ver `tutorials.md`.
+5. **Commitear el MP4 en la misma rama** que la migración: el archivo viaja con el build del frontend. Si la migración llega a producción sin el archivo, el recuadro del video queda vacío.
+6. Si cambia la pantalla que muestra el video, volver a correr el escenario y commitear el MP4 nuevo con el mismo nombre.
 
 ## Al proponer o cerrar una implementación
 Indicar, igual que con la documentación funcional:
 - si el cambio lleva novedad o no, y por qué;
-- el título y la descripción propuestos, para que el usuario los apruebe antes de commitear.
+- el título y la descripción propuestos, para que el usuario los apruebe antes de commitear;
+- si lleva video del paso a paso o no, y por qué (ver "Video del paso a paso").

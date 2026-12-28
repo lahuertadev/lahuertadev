@@ -84,7 +84,7 @@ def test_list_response_structure(factory, viewset, user):
     item = response.data[0]
     assert set(item.keys()) == {
         'id', 'titulo', 'descripcion', 'fecha_publicacion', 'vigente_hasta',
-        'pantalla_nombre', 'pantalla_url', 'tutorial_clave', 'rol_destino',
+        'pantalla_nombre', 'pantalla_url', 'tutorial_clave', 'video', 'rol_destino',
         'seen', 'is_current',
     }
     assert item['titulo'] == 'Facturar sin lista'
@@ -100,6 +100,16 @@ def test_list_exposes_tutorial_key(factory, viewset, user):
     response = viewset.list(_request(factory, user))
 
     assert [item['tutorial_clave'] for item in response.data] == ['bills', None]
+
+
+def test_list_exposes_video(factory, viewset, user):
+    news = _make_news(1)
+    news.video = '/videos/novedades/facturar-remito.mp4'
+    viewset.repository.items = [news, _make_news(2)]
+
+    response = viewset.list(_request(factory, user))
+
+    assert [item['video'] for item in response.data] == ['/videos/novedades/facturar-remito.mp4', None]
 
 
 def test_list_expired_is_not_current(factory, viewset, user):

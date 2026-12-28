@@ -7,6 +7,7 @@ import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import SchoolIcon from '@mui/icons-material/SchoolOutlined';
 import SpotlightButton from '../SpotlightButton';
+import NewsVideo from './NewsVideo';
 import {
   NEWS_MAX_VISIBLE,
   NEWS_AUTOPLAY_SECONDS,
@@ -47,6 +48,10 @@ const BlurWords = ({ text, startDelay = 0, step }) => (
  * Al cambiar de novedad, la que sale se desenfoca y la que entra aparece palabra por palabra
  * (efecto Blur Text): primero el título y después la descripción.
  *
+ * Si la novedad tiene `video` (DEV-166), el panel se parte en dos: el carrusel a la izquierda y el
+ * video del paso a paso a la derecha (debajo en mobile y en pantallas medianas). Esa novedad se
+ * muestra lo que dura el video antes de pasar a la siguiente.
+ *
  * Avanza sola cada NEWS_AUTOPLAY_SECONDS: la barra del punto activo se llena y al terminar
  * (onAnimationEnd) pasa a la siguiente. Pasar el mouse por encima o tocarla pausa esa
  * animación y, con ella, el avance. Con "reducir movimiento" del sistema no avanza sola.
@@ -67,6 +72,10 @@ export default function NewsPanel({ news = [], onDismiss, historyUrl, canStartTu
   const touchStartX = useRef(null);
   const touchPauseTimer = useRef(null);
   const leaveTimer = useRef(null);
+  // Duración del video de la novedad actual, para que no pase a la siguiente antes de que termine.
+  const [videoDuration, setVideoDuration] = useState({ id: null, seconds: 0 });
+  // Con el video abierto en grande el carrusel no avanza (si cambiara de novedad, se cerraría).
+  const [videoExpanded, setVideoExpanded] = useState(false);
 
   useEffect(() => () => {
     clearTimeout(touchPauseTimer.current);
@@ -118,6 +127,11 @@ export default function NewsPanel({ news = [], onDismiss, historyUrl, canStartTu
   const item = visibleNews[current];
   const offersTutorial = Boolean(item.tutorial_clave && onStartTutorial && canStartTutorial?.(item.tutorial_clave));
   const titleWords = item.titulo.split(' ').length;
+  const hasVideo = Boolean(item.video);
+  const autoplaySeconds = hasVideo && videoDuration.id === item.id
+    ? Math.max(NEWS_AUTOPLAY_SECONDS, Math.ceil(videoDuration.seconds))
+    : NEWS_AUTOPLAY_SECONDS;
+  const slideTransition = `transition-[opacity,filter,transform] duration-200 ${leaving ? '-translate-x-3 opacity-0 blur-sm' : ''}`;
 
   const historyLink = (
     <button
@@ -165,70 +179,91 @@ export default function NewsPanel({ news = [], onDismiss, historyUrl, canStartTu
         </div>
       </div>
 
-      {/* key: al cambiar de novedad se vuelve a montar y las palabras entran de nuevo */}
-      <div
-        key={item.id}
-        className={`flex flex-col gap-2 px-0.5 pb-2 pt-3 transition-[opacity,filter,transform] duration-200 ${
-          leaving ? '-translate-x-3 opacity-0 blur-sm' : ''
-        }`}
-      >
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-news-accent/15 text-news-accent">
-          <AutoAwesomeIcon fontSize="small" />
-        </span>
+      {/* Con video: dos columnas en pantallas grandes (carrusel | video), apilado en las demás. */}
+      <div className={hasVideo ? 'grid lg:grid-cols-2 lg:gap-5' : ''}>
+        {/* key: al cambiar de novedad se vuelve a montar y las palabras entran de nuevo */}
+        <div
+          key={item.id}
+          className={`flex flex-col gap-2 px-0.5 pb-2 pt-3 ${slideTransition}`}
+        >
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-news-accent/15 text-news-accent">
+            <AutoAwesomeIcon fontSize="small" />
+          </span>
 
-        {/* Título y descripción juntos (como las tarjetas). Mobile: botones debajo a lo ancho,
-            Entendido arriba (como FormActions). Desktop: botones a la derecha, al pie del texto. */}
-        <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
-          {/* Alto fijo: título en una línea y descripción siempre en dos (line-clamp-2 + h-10 =
-              2 × 1.25rem), así el panel no cambia de tamaño entre una novedad y otra. */}
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <p className="line-clamp-1 text-sm font-bold text-on-surface" title={item.titulo}>
-              <BlurWords text={item.titulo} step={TITLE_WORD_STEP_MS} />
-            </p>
-            <p className="line-clamp-2 h-10 text-sm text-on-surface-muted" title={item.descripcion}>
-              <BlurWords
-                text={item.descripcion}
-                startDelay={DESCRIPTION_START_GAP_MS + titleWords * TITLE_WORD_STEP_MS}
-                step={DESCRIPTION_WORD_STEP_MS}
-              />
-            </p>
-          </div>
+          {/* Título y descripción juntos (como las tarjetas). Mobile: botones debajo a lo ancho,
+              Entendido arriba (como FormActions). Desktop: botones a la derecha, al pie del texto. */}
+          <div className={`flex min-w-0 flex-1 flex-col gap-3 ${
+            hasVideo ? 'lg:justify-between' : 'sm:flex-row sm:items-end sm:justify-between sm:gap-6'
+          }`}
+          >
+            {/* Alto fijo: título en una línea y descripción siempre en dos (line-clamp-2 + h-10 =
+                2 × 1.25rem), así el panel no cambia de tamaño entre una novedad y otra. */}
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <p className="line-clamp-1 text-sm font-bold text-on-surface" title={item.titulo}>
+                <BlurWords text={item.titulo} step={TITLE_WORD_STEP_MS} />
+              </p>
+              <p
+                className={`line-clamp-2 h-10 text-sm text-on-surface-muted ${hasVideo ? 'lg:line-clamp-5 lg:h-auto' : ''}`}
+                title={item.descripcion}
+              >
+                <BlurWords
+                  text={item.descripcion}
+                  startDelay={DESCRIPTION_START_GAP_MS + titleWords * TITLE_WORD_STEP_MS}
+                  step={DESCRIPTION_WORD_STEP_MS}
+                />
+              </p>
+            </div>
 
-          {/* Mobile: Entendido arriba a lo ancho y debajo, en una fila, "Ir a…" y "Ver tutorial";
-              el alto de las dos filas queda reservado aunque no haya botones secundarios.
-              Desktop: todos en una fila, Entendido al final. */}
-          <div className="flex min-h-[4.5rem] shrink-0 flex-col gap-2 sm:min-h-0 sm:flex-row sm:items-center">
-            <SpotlightButton
-              variant="news"
-              disabled={leaving}
-              onClick={() => handleDismiss(item)}
-              className="w-full px-4 py-1.5 text-sm sm:order-last sm:w-auto"
+            {/* Mobile: Entendido arriba a lo ancho y debajo, en una fila, "Ir a…" y "Ver tutorial";
+                el alto de las dos filas queda reservado aunque no haya botones secundarios.
+                Desktop: todos en una fila, Entendido al final. */}
+            <div className={`flex min-h-[4.5rem] shrink-0 flex-col gap-2 sm:min-h-0 sm:flex-row sm:items-center ${
+              hasVideo ? 'sm:justify-end lg:justify-start' : ''
+            }`}
             >
-              Entendido
-            </SpotlightButton>
-            <div className="flex gap-2 sm:contents">
-              {item.pantalla_url && (
-                <SpotlightButton
-                  variant="newsOutline"
-                  onClick={() => navigate(item.pantalla_url)}
-                  className="min-w-0 flex-1 px-3 py-1.5 text-sm sm:flex-none"
-                >
-                  <span className="truncate">Ir a {item.pantalla_nombre || 'la pantalla'}</span>
-                </SpotlightButton>
-              )}
-              {offersTutorial && (
-                <SpotlightButton
-                  variant="newsOutline"
-                  onClick={() => onStartTutorial(item.tutorial_clave)}
-                  className="min-w-0 flex-1 px-3 py-1.5 text-sm sm:flex-none"
-                >
-                  <SchoolIcon sx={{ fontSize: 16 }} />
-                  Ver tutorial
-                </SpotlightButton>
-              )}
+              <SpotlightButton
+                variant="news"
+                disabled={leaving}
+                onClick={() => handleDismiss(item)}
+                className="w-full px-4 py-1.5 text-sm sm:order-last sm:w-auto"
+              >
+                Entendido
+              </SpotlightButton>
+              <div className="flex gap-2 sm:contents">
+                {item.pantalla_url && (
+                  <SpotlightButton
+                    variant="newsOutline"
+                    onClick={() => navigate(item.pantalla_url)}
+                    className="min-w-0 flex-1 px-3 py-1.5 text-sm sm:flex-none"
+                  >
+                    <span className="truncate">Ir a {item.pantalla_nombre || 'la pantalla'}</span>
+                  </SpotlightButton>
+                )}
+                {offersTutorial && (
+                  <SpotlightButton
+                    variant="newsOutline"
+                    onClick={() => onStartTutorial(item.tutorial_clave)}
+                    className="min-w-0 flex-1 px-3 py-1.5 text-sm sm:flex-none"
+                  >
+                    <SchoolIcon sx={{ fontSize: 16 }} />
+                    Ver tutorial
+                  </SpotlightButton>
+                )}
+              </div>
             </div>
           </div>
         </div>
+
+        {hasVideo && (
+          <div key={`video-${item.id}`} className={`pb-3 lg:pt-3 ${slideTransition}`}>
+            <NewsVideo
+              src={item.video}
+              title={item.titulo}
+              onDuration={(seconds) => setVideoDuration({ id: item.id, seconds })}
+              onExpandedChange={setVideoExpanded}
+            />
+          </div>
+        )}
       </div>
 
       {/* Pie: puntos (si hay más de una) y, en mobile, "Ver todas las novedades" */}
@@ -248,9 +283,9 @@ export default function NewsPanel({ news = [], onDismiss, historyUrl, canStartTu
                   <span
                     key={current}
                     onAnimationEnd={() => goTo(current + 1)}
-                    style={{ animationDuration: `${NEWS_AUTOPLAY_SECONDS}s` }}
+                    style={{ animationDuration: `${autoplaySeconds}s` }}
                     className={`absolute inset-y-0 left-0 w-full rounded-full bg-news-accent motion-safe:w-0 motion-safe:animate-[newsProgress_linear_forwards] group-hover/news:[animation-play-state:paused] ${
-                      touchPaused ? '[animation-play-state:paused]' : ''
+                      touchPaused || videoExpanded ? '[animation-play-state:paused]' : ''
                     }`}
                   />
                 </button>

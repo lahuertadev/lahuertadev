@@ -5,6 +5,7 @@ import AutoAwesomeIcon from '@mui/icons-material/AutoAwesomeOutlined';
 import DoneAllIcon from '@mui/icons-material/DoneAll';
 import BackButton from '../../components/BackButton';
 import SpotlightButton from '../../components/SpotlightButton';
+import VideoButton from '../../components/VideoButton';
 import { breadcrumbsMap } from '../../constants/breadcrumbs';
 import { NEWS_FILTERS } from '../../constants/news';
 import { newsUrl } from '../../constants/urls';
@@ -30,6 +31,8 @@ const SeenChip = ({ seen }) => (
 /**
  * Historial de novedades del usuario ("Ver todas las novedades" del Inicio): vistas y no vistas,
  * vigentes y vencidas. Solo consulta; marcar como vista se hace desde el Inicio.
+ * Si la novedad tiene video del paso a paso (DEV-166), se puede volver a ver desde acá (ej. después
+ * de tocar "Entendido" o cuando la novedad ya venció).
  */
 const NewsHistory = () => {
   const navigate = useNavigate();
@@ -141,14 +144,26 @@ const NewsHistory = () => {
                     <StatusChip isCurrent={item.is_current} />
                     <SeenChip seen={item.seen} />
                   </div>
-                  {item.pantalla_url && (
-                    <SpotlightButton
-                      variant="newsOutline"
-                      onClick={() => navigate(item.pantalla_url)}
-                      className="w-full px-3 py-1.5 text-sm sm:w-auto"
-                    >
-                      Ir a {item.pantalla_nombre || 'la pantalla'}
-                    </SpotlightButton>
+                  {(item.video || item.pantalla_url) && (
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                      {item.video && (
+                        <VideoButton
+                          src={item.video}
+                          title={item.titulo}
+                          variant="newsOutline"
+                          className="w-full px-3 py-1.5 text-sm sm:w-auto"
+                        />
+                      )}
+                      {item.pantalla_url && (
+                        <SpotlightButton
+                          variant="newsOutline"
+                          onClick={() => navigate(item.pantalla_url)}
+                          className="w-full px-3 py-1.5 text-sm sm:w-auto"
+                        >
+                          Ir a {item.pantalla_nombre || 'la pantalla'}
+                        </SpotlightButton>
+                      )}
+                    </div>
                   )}
                 </div>
               </div>

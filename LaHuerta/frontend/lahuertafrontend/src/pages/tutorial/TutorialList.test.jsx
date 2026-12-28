@@ -42,3 +42,33 @@ test('"Empezar" arranca el tutorial elegido', () => {
   expect(startTutorial).toHaveBeenCalledWith('bills');
   expect(screen.getByText('Repetir')).toBeInTheDocument();
 });
+
+// ------------------------- Video (DEV-166) ----------------------------
+test('con video muestra "Ver video" y lo abre en grande con lo que muestra en el título', () => {
+  useTutorial.mockReturnValue({
+    tutorials: [
+      { ...tutorials[0], video: '/videos/novedades/direccion-google.mp4', videoTitle: 'Buscar la dirección con Google' },
+      { ...tutorials[2], video: '/videos/novedades/facturar-remito.mp4', videoTitle: null },
+      tutorials[1],
+    ],
+    progress: {},
+    startTutorial: jest.fn(),
+  });
+  render(<MemoryRouter><TutorialList /></MemoryRouter>);
+
+  expect(screen.getAllByText('Ver video')).toHaveLength(2);
+
+  fireEvent.click(screen.getByLabelText('Ver video: Clientes: Buscar la dirección con Google'));
+  const dialog = screen.getByRole('dialog', { name: 'Clientes: Buscar la dirección con Google' });
+  expect(within(dialog).getByLabelText(/Video del paso a paso/)).toHaveAttribute('src', '/videos/novedades/direccion-google.mp4');
+  expect(within(dialog).getByRole('group', { name: 'Velocidad del video' })).toBeInTheDocument();
+
+  // Si el video es el tutorial entero, el título es el del tutorial.
+  expect(screen.getByLabelText('Ver video: Facturación')).toBeInTheDocument();
+});
+
+test('sin video no muestra "Ver video"', () => {
+  renderList();
+
+  expect(screen.queryByText('Ver video')).not.toBeInTheDocument();
+});
