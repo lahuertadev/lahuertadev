@@ -105,6 +105,16 @@ describe('mapTutorial', () => {
     expect(tutorial).toMatchObject({ key: 'clients', title: 'Clientes', description: 'Alta', section: 'Clientes' });
   });
 
+  test('pasa el video del paso a paso y qué muestra; sin video quedan en null', () => {
+    const withVideo = mapTutorial({
+      clave: 'clients', titulo: 'Clientes', descripcion: '', seccion: 'Clientes', pasos: [],
+      video: '/videos/novedades/direccion-google.mp4', video_titulo: 'Buscar la dirección con Google',
+    });
+
+    expect(withVideo).toMatchObject({ video: '/videos/novedades/direccion-google.mp4', videoTitle: 'Buscar la dirección con Google' });
+    expect(tutorial).toMatchObject({ video: null, videoTitle: null });
+  });
+
   test('arma la condición de avance de cada paso', () => {
     expect(tutorial.steps.map((s) => s.advance)).toEqual([
       { route: '/client/create' },

@@ -17,6 +17,9 @@ export const mapTutorial = (tutorial) => ({
   title: tutorial.titulo,
   description: tutorial.descripcion,
   section: tutorial.seccion,
+  // Video del paso a paso (DEV-166) y qué muestra, si no es el tutorial entero.
+  video: tutorial.video || null,
+  videoTitle: tutorial.video_titulo || null,
   steps: tutorial.pasos.map((step) => ({
     path: step.ruta,
     target: step.elemento,

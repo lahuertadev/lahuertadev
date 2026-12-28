@@ -1,5 +1,6 @@
 import React from 'react';
 import SpotlightButton from '../SpotlightButton';
+import VideoButton from '../VideoButton';
 import { TUTORIAL_PENDING, TUTORIAL_STATUS, TUTORIAL_STATUS_LABELS } from '../../constants/tutorials';
 
 const STATUS_CLASS = {
@@ -14,6 +15,10 @@ const STATUS_CLASS = {
  * completó). La usan el botón del birrete y la sección Tutoriales. Todas las tarjetas miden lo mismo:
  * la descripción ocupa siempre 3 líneas (si es más larga se corta y se ve entera al pasar el mouse)
  * y el botón, de ancho fijo, queda abajo.
+ *
+ * Si el tutorial tiene video del paso a paso (DEV-166), al lado de Empezar va "Ver video". Si el
+ * video muestra solo una parte (`videoTitle`, ej. "Buscar la dirección con Google"), eso se lee en
+ * el diálogo y en el nombre del botón.
  *
  * Props:
  *   tutorial — definición (constants/tutorials)
@@ -33,13 +38,22 @@ export default function TutorialCard({ tutorial, status, onStart }) {
         </span>
       </div>
       <p className="h-12 line-clamp-3 text-xs leading-4 text-on-surface-muted" title={tutorial.description}>{tutorial.description}</p>
-      <SpotlightButton
-        variant={completed ? 'outline' : 'primary'}
-        onClick={() => onStart(tutorial.key)}
-        className="mt-auto w-full px-3 py-1.5 text-sm sm:w-28 sm:self-end"
-      >
-        {completed ? 'Repetir' : 'Empezar'}
-      </SpotlightButton>
+      <div className="mt-auto flex flex-col gap-2 sm:flex-row sm:justify-end">
+        {tutorial.video && (
+          <VideoButton
+            src={tutorial.video}
+            title={tutorial.videoTitle ? `${tutorial.title}: ${tutorial.videoTitle}` : tutorial.title}
+            className="w-full px-3 py-1.5 text-sm sm:w-28"
+          />
+        )}
+        <SpotlightButton
+          variant={completed ? 'outline' : 'primary'}
+          onClick={() => onStart(tutorial.key)}
+          className="w-full px-3 py-1.5 text-sm sm:w-28"
+        >
+          {completed ? 'Repetir' : 'Empezar'}
+        </SpotlightButton>
+      </div>
     </li>
   );
 }
