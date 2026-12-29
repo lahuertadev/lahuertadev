@@ -1,11 +1,14 @@
 from rest_framework import serializers
 from rest_framework.validators import UniqueValidator
+from core.mixins import CapitalizedFieldsMixin
 from .models import TipoContenedor
 
-class ContainerTypeSerializer(serializers.ModelSerializer):
+class ContainerTypeSerializer(CapitalizedFieldsMixin, serializers.ModelSerializer):
     '''
     DTO
     '''
+    capitalized_fields = ('descripcion',)
+
     class Meta:
         model = TipoContenedor
         fields = [

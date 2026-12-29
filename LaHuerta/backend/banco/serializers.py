@@ -1,12 +1,15 @@
 from rest_framework import serializers
 from rest_framework.validators import UniqueValidator
+from core.mixins import CapitalizedFieldsMixin
 from .models import Banco
 
 
-class BankCreateSerializer(serializers.ModelSerializer):
+class BankCreateSerializer(CapitalizedFieldsMixin, serializers.ModelSerializer):
     '''
     DTO para la creación de bancos.
     '''
+    capitalized_fields = ('descripcion',)
+
     class Meta:
         model = Banco
         fields = ['descripcion']
@@ -17,10 +20,12 @@ class BankCreateSerializer(serializers.ModelSerializer):
         }
 
 
-class BankUpdateSerializer(serializers.ModelSerializer):
+class BankUpdateSerializer(CapitalizedFieldsMixin, serializers.ModelSerializer):
     '''
     DTO para la modificación de bancos.
     '''
+    capitalized_fields = ('descripcion',)
+
     class Meta:
         model = Banco
         fields = ['descripcion']
