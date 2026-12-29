@@ -16,7 +16,7 @@ class NewsResponseSerializer(serializers.ModelSerializer):
         model = Novedad
         fields = [
             'id', 'titulo', 'descripcion', 'fecha_publicacion', 'vigente_hasta',
-            'pantalla_nombre', 'pantalla_url', 'tutorial_clave', 'rol_destino',
+            'pantalla_nombre', 'pantalla_url', 'tutorial_clave', 'video', 'rol_destino',
             'seen', 'is_current',
         ]
 

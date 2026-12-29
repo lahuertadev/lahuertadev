@@ -30,6 +30,7 @@ Si hay dudas, preguntar al usuario.
 4. Si el formulario tiene campos que el backend exige y el formulario no marca como obligatorios, incluirlos en el tutorial (ej. el teléfono del cliente): seguir el tutorial tiene que terminar siempre en un guardado exitoso.
 5. Si la funcionalidad lleva novedad (`platform-news.md`), relacionarla con el tutorial (campo `tutorial` de la novedad).
 6. Actualizar `docs/funcionalidades/tutoriales.md` (tabla "Tutoriales disponibles").
+7. Evaluar si lleva **video del paso a paso** (DEV-166): solo si el flujo tiene varios pasos que conviene ver antes de hacerlos. Se genera con `tools/news-videos` (no se graba a mano), igual que el de la novedad: ver la sección "Video del paso a paso" de `platform-news.md`. Si la novedad del cambio ya tiene video, se reutiliza el mismo archivo. En el tutorial se cargan `video` y, si el video muestra solo una parte del tutorial, `video_titulo` (qué muestra). La tarjeta del tutorial (sección Tutoriales y botón del birrete) ofrece "Ver video", que sigue disponible aunque la novedad venza.
 
 ## Modificar una pantalla que tiene tutorial
 Antes de dar el cambio por terminado, validar que su tutorial sigue funcionando.
@@ -43,7 +44,8 @@ Antes de dar el cambio por terminado, validar que su tutorial sigue funcionando.
    - cambió lo que marca un elemento como completo (`data-tour-complete`).
 3. **Corregir con una migración de datos nueva** de la app `tutorial` que actualice los pasos afectados (textos, elemento, orden, pasos nuevos). Nunca editar una migración de datos ya aplicada en `dev` o en producción.
 4. **Probar el tutorial en la app** (escritorio y mobile, skill `run`) de punta a punta. Si el tutorial guarda un registro real, borrarlo después por la API (no directo en la base) para que se reviertan sus efectos (cuenta corriente, stock).
-5. **Correr los tests** del frontend de tutoriales (`src/utils/tutorial.test.js`, `src/components/Tutorial*`) y los del backend (`pytest tutorial novedad`).
+5. **Si el tutorial tiene video** y el cambio se ve en él (otro campo, otro orden, otra pantalla), volver a correr su escenario de `tools/news-videos` y commitear el MP4 nuevo.
+6. **Correr los tests** del frontend de tutoriales (`src/utils/tutorial.test.js`, `src/components/Tutorial*`) y los del backend (`pytest tutorial novedad`).
 
 ## Qué no hacer
 - No cambiar la `clave` de un tutorial ya publicado: el frontend y las URLs de avance lo identifican por clave.
@@ -54,4 +56,5 @@ Antes de dar el cambio por terminado, validar que su tutorial sigue funcionando.
 ## Al proponer o cerrar una implementación
 Indicar, igual que con la documentación funcional y la novedad:
 - si la funcionalidad lleva tutorial (nuevo o actualizado) o no, y por qué;
-- si se tocó una pantalla con tutorial, qué pasos se revisaron y cómo se probó que sigue funcionando.
+- si se tocó una pantalla con tutorial, qué pasos se revisaron y cómo se probó que sigue funcionando;
+- si el tutorial lleva video del paso a paso (nuevo, reutilizado de la novedad o regenerado) o no, y por qué.

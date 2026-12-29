@@ -17,6 +17,7 @@ Administrar los envases en que vienen los productos (Cajón, Jaula, Bolsa…), c
 ## Validaciones importantes
 - Descripción (hasta 10 caracteres) y abreviatura (hasta 5) son obligatorias.
 - La descripción no se puede repetir: "Ya existe un tipo de contenedor con esa descripción." Editar sin cambiar la descripción no cuenta como repetida.
+- La descripción se guarda con mayúscula inicial en cada palabra y sin espacios repetidos, sin importar cómo se tipee ("CAJA  chica" queda "Caja Chica"). La abreviatura se guarda como se escribe.
 - Los registros del sistema (Cajón, Bolsa, Jaula, Bandeja, Unidad, Riestra, Caja) tienen candado: no se editan ni se eliminan.
 - No se puede eliminar un tipo de contenedor que tiene productos o que está cargado en algún movimiento de vacíos.
 - No se puede dejar de pedir vacío en un tipo de contenedor que tiene movimientos de vacíos: su saldo con los proveedores quedaría sin poder corregirse desde Vacíos. Pasar de "Sin vacío" a "Lleva vacío" sí se puede siempre.

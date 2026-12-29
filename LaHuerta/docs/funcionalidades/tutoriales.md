@@ -29,14 +29,15 @@ No incluye: datos de prueba ni modo "demo". Todo lo que se carga durante un tuto
 1. El usuario abre un tutorial de una de estas dos formas:
    - en una pantalla con tutorial, toca el birrete: aparece el tutorial de esa pantalla, con su estado, y "Ver todos los tutoriales";
    - desde el menú, entra en **Tutoriales** y elige uno: la app lo lleva a la pantalla y lo arranca.
-2. Toca **Empezar** (o **Repetir** si ya lo completó). Si ya está en una pantalla del tutorial, arranca ahí; si no, la app lo lleva a la primera.
-3. Cada paso oscurece el resto de la pantalla, resalta un elemento y explica qué hacer. Hay dos tipos de pasos:
+2. Si el tutorial tiene video del paso a paso, puede tocar antes **Ver video** para ver el flujo hecho (DEV-166): se abre en grande, sin sonido y en bucle, con las velocidades x1 a x2.
+3. Toca **Empezar** (o **Repetir** si ya lo completó). Si ya está en una pantalla del tutorial, arranca ahí; si no, la app lo lleva a la primera.
+4. Cada paso oscurece el resto de la pantalla, resalta un elemento y explica qué hacer. Hay dos tipos de pasos:
    - **De acción:** el tutorial avanza cuando el usuario llega a la pantalla que pide el paso (ej. toca "Nuevo cliente"), elige una opción, completa un campo y toca **Continuar** (solo se habilita con el campo completo) o guarda con éxito.
    - **De recorrido:** muestran algo sin cargar nada (ej. las pestañas Facturas y Remitos, o los íconos de ver, editar y eliminar de la fila) y se sigue con **Siguiente**. Los íconos de la fila no se pueden tocar durante el recorrido.
-4. Después de guardar, en los listados se recorren las acciones de la fila del registro recién creado (si no está en la página visible, la primera fila). En el celular, como no hay íconos en la fila, se muestra que tocando la fila se abre el detalle.
-5. Con **<** vuelve al paso anterior de la misma pantalla, sin perder lo cargado (ej. para corregir un campo). Desde ahí sigue con **>**, que se habilita si el paso está completo. No vuelve a una pantalla anterior, porque se perdería lo cargado.
-6. Al terminar el último paso, el tutorial queda **completado**.
-7. Con **Salir** se abandona en cualquier momento y queda **omitido**. Se puede volver a empezar desde el birrete o desde la sección Tutoriales. Si lo vuelve a empezar en la misma pantalla con el formulario a medio cargar, **retoma** después del último campo completo.
+5. Después de guardar, en los listados se recorren las acciones de la fila del registro recién creado (si no está en la página visible, la primera fila). En el celular, como no hay íconos en la fila, se muestra que tocando la fila se abre el detalle.
+6. Con **<** vuelve al paso anterior de la misma pantalla, sin perder lo cargado (ej. para corregir un campo). Desde ahí sigue con **>**, que se habilita si el paso está completo. No vuelve a una pantalla anterior, porque se perdería lo cargado.
+7. Al terminar el último paso, el tutorial queda **completado**.
+8. Con **Salir** se abandona en cualquier momento y queda **omitido**. Se puede volver a empezar desde el birrete o desde la sección Tutoriales. Si lo vuelve a empezar en la misma pantalla con el formulario a medio cargar, **retoma** después del último campo completo.
 
 ## Validaciones y reglas importantes
 - **Las validaciones del formulario siguen funcionando:** el tutorial no permite saltear campos obligatorios ni guarda datos de prueba. Si el guardado falla (ej. CUIT inválido), el tutorial se queda en ese paso y el error de la pantalla se ve encima del oscurecido.
@@ -51,7 +52,7 @@ No incluye: datos de prueba ni modo "demo". Todo lo que se carga durante un tuto
 
 | Tabla | Qué guarda |
 |---|---|
-| `tutorial` | Una fila por tutorial: clave (única), título, descripción, sección del menú, rol destino opcional, orden en la sección Tutoriales y si está activo. |
+| `tutorial` | Una fila por tutorial: clave (única), título, descripción, sección del menú, rol destino opcional, orden en la sección Tutoriales, si está activo y, opcional, el video del paso a paso (`video`, ruta del frontend) con qué muestra si es solo una parte del tutorial (`video_titulo`). |
 | `tutorial_paso` | Los pasos de cada tutorial, en orden: ruta de la pantalla, elemento a resaltar (el `data-tour` de la pantalla), título, texto, cómo avanza (`next` siguiente, `route` llegar a una ruta, `event` guardado exitoso, `check` condición del campo) con su dato (ruta destino, evento o condición y si pide Continuar), y si es opcional, de solo lectura, en qué dispositivo va y qué indica que la pantalla cargó (`listo_cuando`). |
 | `tutorial_usuario` | Una fila por usuario y tutorial (FK a `tutorial`): estado (`iniciado`, `completado`, `omitido`) y fecha del último cambio. Un usuario no puede tener dos filas para el mismo tutorial. |
 
@@ -81,6 +82,7 @@ En el código de cada pantalla queda solo lo que conecta los pasos con ella: los
   - El guardado de cada camino lleva `ruta_destino` (ej. el listado): después del evento, el guía sigue en el primer paso posterior de esa ruta y saltea lo que queda del otro camino.
   - Solo un paso de navegación salta hacia adelante; en cualquier otro paso, ir a otra pantalla deja el tutorial en pausa, como siempre.
   - El contador "Paso N de M" cuenta los pasos de todos los caminos.
+- **Video del paso a paso** (DEV-166): lo genera `tools/news-videos` (no se graba a mano) y se asigna con una migración de datos (referencia: `0023_tutorial_videos`). Es el mismo archivo que el de la novedad del cambio. Lo tienen Facturar el remito del día (el flujo entero), Pagos de Compras ("Un pago para varias compras") y Clientes ("Buscar la dirección con Google"). Cuándo corresponde: ver la regla `platform-news.md`, sección "Video del paso a paso".
 - **Cambiar un texto o un paso** se hace con una migración de datos (o desde el admin para una corrección puntual): no hace falta tocar el frontend. El avance de los usuarios no se pierde, porque está relacionado con el tutorial y no con sus pasos.
 - **No cambiar la clave** de un tutorial ya publicado: el frontend y las URLs de avance lo identifican por clave.
 - El tutorial de Clientes incluye el teléfono del primer contacto (obligatorio) y muestra el botón "Agregar contacto" (DEV-119).

@@ -1,12 +1,15 @@
 from rest_framework import serializers
 from rest_framework.validators import UniqueValidator
+from core.mixins import CapitalizedFieldsMixin
 from .models import Mercado
 
 
-class MarketCreateSerializer(serializers.ModelSerializer):
+class MarketCreateSerializer(CapitalizedFieldsMixin, serializers.ModelSerializer):
     '''
     DTO para la creación de mercados.
     '''
+    address_fields = ('descripcion',)
+
     class Meta:
         model = Mercado
         fields = ['descripcion']
@@ -17,10 +20,12 @@ class MarketCreateSerializer(serializers.ModelSerializer):
         }
 
 
-class MarketUpdateSerializer(serializers.ModelSerializer):
+class MarketUpdateSerializer(CapitalizedFieldsMixin, serializers.ModelSerializer):
     '''
     DTO para la modificación de mercados.
     '''
+    address_fields = ('descripcion',)
+
     class Meta:
         model = Mercado
         fields = ['descripcion']
