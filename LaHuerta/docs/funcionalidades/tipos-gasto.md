@@ -16,6 +16,7 @@ Administrar los tipos en que se clasifican los gastos (Transporte, Sueldos, Alqu
 
 ## Validaciones importantes
 - La descripción es obligatoria (hasta 50 caracteres) y no se puede repetir: "Ya existe un tipo de gasto con esa descripción." Editar sin cambiar la descripción no cuenta como repetida.
+- La descripción se guarda con mayúscula inicial en cada palabra y sin espacios repetidos, sin importar cómo se tipee ("FLETES y acarreos" queda "Fletes Y Acarreos"). La comparación contra los existentes se hace con la descripción ya normalizada.
 - Los registros del sistema tienen candado: no se editan ni se eliminan.
 - No se puede eliminar un tipo de gasto que tiene gastos cargados: "El tipo de gasto seleccionado tiene gastos cargados". Primero hay que cambiarles el tipo a esos gastos. (Borrarlo eliminaría también sus gastos.)
 

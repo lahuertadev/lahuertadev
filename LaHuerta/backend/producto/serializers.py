@@ -1,4 +1,5 @@
 from rest_framework import serializers
+from core.mixins import CapitalizedFieldsMixin
 from .models import Producto
 from categoria.models import Categoria
 from tipo_contenedor.models import TipoContenedor
@@ -32,10 +33,11 @@ class ProductQueryParamsSerializer(serializers.Serializer):
     category = serializers.CharField(required=False)
     container_type = serializers.CharField(required=False)
 
-class ProductCreateSerializer(serializers.ModelSerializer):
+class ProductCreateSerializer(CapitalizedFieldsMixin, serializers.ModelSerializer):
     '''
     DTO para la creación de nuevos productos
     '''
+    capitalized_fields = ('descripcion',)
 
     categoria = serializers.PrimaryKeyRelatedField(queryset=Categoria.objects.all())
     tipo_contenedor = serializers.PrimaryKeyRelatedField(queryset=TipoContenedor.objects.all())
@@ -58,10 +60,11 @@ class ProductCreateSerializer(serializers.ModelSerializer):
             'peso_aproximado': {'required': False, 'allow_null': True},
         }
 
-class ProductUpdateSerializer(serializers.ModelSerializer):
+class ProductUpdateSerializer(CapitalizedFieldsMixin, serializers.ModelSerializer):
     '''
     DTO para actualizaciones parciales de productos
     '''
+    capitalized_fields = ('descripcion',)
 
     categoria = serializers.PrimaryKeyRelatedField(queryset=Categoria.objects.all(), required=False)
     tipo_contenedor = serializers.PrimaryKeyRelatedField(queryset=TipoContenedor.objects.all(), required=False)

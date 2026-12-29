@@ -179,21 +179,24 @@ export default function NewsPanel({ news = [], onDismiss, historyUrl, canStartTu
         </div>
       </div>
 
-      {/* Con video: dos columnas en pantallas grandes (carrusel | video), apilado en las demás. */}
-      <div className={hasVideo ? 'grid lg:grid-cols-2 lg:gap-5' : ''}>
+      {/* Con video: dos columnas en pantallas grandes (carrusel | video), apilado en las demás. El video
+          tiene un ancho tope en pantallas anchas (se amplía con su botón), para que el panel no quede
+          mucho más alto que el texto. */}
+      <div className={hasVideo ? 'grid lg:grid-cols-2 lg:gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,30rem)]' : ''}>
         {/* key: al cambiar de novedad se vuelve a montar y las palabras entran de nuevo */}
         <div
           key={item.id}
-          className={`flex flex-col gap-2 px-0.5 pb-2 pt-3 ${slideTransition}`}
+          className={`flex flex-col gap-2 px-0.5 pb-2 pt-3 ${hasVideo ? 'lg:justify-center' : ''} ${slideTransition}`}
         >
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-news-accent/15 text-news-accent">
             <AutoAwesomeIcon fontSize="small" />
           </span>
 
           {/* Título y descripción juntos (como las tarjetas). Mobile: botones debajo a lo ancho,
-              Entendido arriba (como FormActions). Desktop: botones a la derecha, al pie del texto. */}
+              Entendido arriba (como FormActions). Desktop: botones a la derecha, al pie del texto.
+              Con video: el texto y los botones van juntos, centrados al alto del video. */}
           <div className={`flex min-w-0 flex-1 flex-col gap-3 ${
-            hasVideo ? 'lg:justify-between' : 'sm:flex-row sm:items-end sm:justify-between sm:gap-6'
+            hasVideo ? 'lg:flex-none lg:gap-4' : 'sm:flex-row sm:items-end sm:justify-between sm:gap-6'
           }`}
           >
             {/* Alto fijo: título en una línea y descripción siempre en dos (line-clamp-2 + h-10 =
@@ -218,7 +221,7 @@ export default function NewsPanel({ news = [], onDismiss, historyUrl, canStartTu
                 el alto de las dos filas queda reservado aunque no haya botones secundarios.
                 Desktop: todos en una fila, Entendido al final. */}
             <div className={`flex min-h-[4.5rem] shrink-0 flex-col gap-2 sm:min-h-0 sm:flex-row sm:items-center ${
-              hasVideo ? 'sm:justify-end lg:justify-start' : ''
+              hasVideo ? 'sm:flex-wrap sm:justify-end lg:justify-start' : ''
             }`}
             >
               <SpotlightButton
@@ -279,13 +282,15 @@ export default function NewsPanel({ news = [], onDismiss, historyUrl, canStartTu
                   aria-current="true"
                   className="relative h-2 w-6 overflow-hidden rounded-full bg-news-accent/30"
                 >
-                  {/* key={current}: reinicia la barra en cada cambio de novedad */}
+                  {/* key={current}: reinicia la barra en cada cambio de novedad. La pausa por toque o por
+                      el video en grande va con "!": el atajo motion-safe:animate-[…] vuelve a poner
+                      animation-play-state en running y, por ser una variante, le gana a la clase suelta. */}
                   <span
                     key={current}
                     onAnimationEnd={() => goTo(current + 1)}
                     style={{ animationDuration: `${autoplaySeconds}s` }}
                     className={`absolute inset-y-0 left-0 w-full rounded-full bg-news-accent motion-safe:w-0 motion-safe:animate-[newsProgress_linear_forwards] group-hover/news:[animation-play-state:paused] ${
-                      touchPaused || videoExpanded ? '[animation-play-state:paused]' : ''
+                      touchPaused || videoExpanded ? '![animation-play-state:paused]' : ''
                     }`}
                   />
                 </button>

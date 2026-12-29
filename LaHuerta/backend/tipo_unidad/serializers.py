@@ -1,11 +1,14 @@
 from rest_framework import serializers
 from rest_framework.validators import UniqueValidator
+from core.mixins import CapitalizedFieldsMixin
 from .models import TipoUnidad
 
-class UnitTypeSerializer(serializers.ModelSerializer):
+class UnitTypeSerializer(CapitalizedFieldsMixin, serializers.ModelSerializer):
     '''
     DTO
     '''
+    capitalized_fields = ('descripcion',)
+
     class Meta:
         model = TipoUnidad
         fields = ['id', 'descripcion', 'abreviacion', 'tipo_medicion', 'is_system']

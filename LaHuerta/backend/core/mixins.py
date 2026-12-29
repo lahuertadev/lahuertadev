@@ -12,11 +12,14 @@ class CapitalizedFieldsMixin:
     '''
     Para serializers: normaliza con capitalize_words los campos de texto listados en
     capitalized_fields antes de validarlos (así las validaciones de duplicados comparan
-    contra el valor ya normalizado). Se usa en nombres, razones sociales y domicilios;
-    no en descripciones ni observaciones, que quedan como se escriben. Excepción: la
-    descripción de un contacto, que suele ser un nombre o un sector.
+    contra el valor ya normalizado). Se usa en nombres, razones sociales y domicilios, y en
+    la descripción de los catálogos, que es su nombre (productos, bancos, categorías, tipos
+    de gasto, de unidad y de contenedor, condiciones de IVA) y de los contactos, que suele
+    ser un nombre o un sector. Los textos libres (observaciones, motivos, la descripción de
+    una lista de precios) y las abreviaturas ("kg") quedan como se escriben.
     Los campos de address_fields (domicilios) se normalizan con capitalize_address, que además
-    escribe sus abreviaturas de una sola forma ("av" -> "Av.").
+    escribe sus abreviaturas de una sola forma ("av" -> "Av."). También el nombre de los
+    mercados, que es un lugar ("3 de Febrero").
     '''
     capitalized_fields = ()
     address_fields = ()

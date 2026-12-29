@@ -164,8 +164,9 @@ test('sin tutorial_clave no muestra "Ver tutorial"', () => {
 const VIDEO = '/videos/novedades/facturar-remito.mp4';
 const videoOf = (title) => screen.getAllByLabelText(`Video del paso a paso: ${title}`)[0];
 const progressBar = (container) => container.querySelector('[aria-current="true"] span');
-// La clase de pausa suelta (no la del hover, `group-hover/news:[animation-play-state:paused]`).
-const isPaused = (bar) => bar.className.split(' ').includes('[animation-play-state:paused]');
+// La clase de pausa por toque o por el video en grande (no la del hover, `group-hover/news:[…]`).
+// Lleva "!" para ganarle a `motion-safe:animate-[…]`, que vuelve a poner el play-state en running.
+const isPaused = (bar) => bar.className.split(' ').includes('![animation-play-state:paused]');
 
 // jsdom no reproduce videos: la duración se define a mano antes de disparar loadedmetadata.
 const loadVideo = (video, seconds) => {
