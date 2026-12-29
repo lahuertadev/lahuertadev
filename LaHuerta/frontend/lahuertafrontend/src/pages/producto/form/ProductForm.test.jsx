@@ -83,3 +83,18 @@ test('si el backend rechaza el guardado muestra el error en un toast y no sale d
     expect(mockShowToast).toHaveBeenCalledWith('Ya existe un producto con esa descripción.', { variant: 'error' }));
   expect(screen.queryByText('Listado de productos')).not.toBeInTheDocument();
 });
+
+test('si la descripción ya existe muestra el aviso en el campo y conserva lo cargado', async () => {
+  axios.put.mockRejectedValue({
+    response: { status: 400, data: { descripcion: ['Producto con esa descripción ya existe.'] } },
+  });
+  await renderEditForm();
+
+  fireEvent.click(screen.getByDisplayValue('Tomate').closest('form').querySelector('button[type="submit"]'));
+
+  expect(await screen.findByText('Producto con esa descripción ya existe.')).toBeInTheDocument();
+  expect(screen.getByDisplayValue('Tomate')).toBeInTheDocument();
+  expect(screen.getByDisplayValue('18')).toBeInTheDocument();
+  expect(mockShowToast).not.toHaveBeenCalled();
+  expect(screen.queryByText('Listado de productos')).not.toBeInTheDocument();
+});

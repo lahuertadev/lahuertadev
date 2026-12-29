@@ -16,7 +16,7 @@ Administrar los productos que se compran y se venden (frutas, verduras, procesad
 4. Para eliminarlo, tocar el tacho y confirmar.
 
 ## Validaciones importantes
-- La descripción es obligatoria (hasta 30 caracteres) y no se puede repetir.
+- La descripción es obligatoria (hasta 30 caracteres) y no se puede repetir, sin importar mayúsculas: si ya existe, el backend responde 400 con "Producto con esa descripción ya existe." y el formulario lo muestra en el campo Descripción, sin perder el resto de lo cargado (DEV-146). Cualquier otro error al guardar se avisa con un mensaje emergente.
 - La descripción se guarda con mayúscula inicial en cada palabra y sin espacios repetidos, sin importar cómo se tipee ("tomate PERITA" queda "Tomate Perita"), al crear y al editar. La comparación contra los existentes se hace con la descripción ya normalizada, así que "tomate perita" y "Tomate Perita" son el mismo producto (DEV-145).
 - Cada palabra se capitaliza: "kg" dentro de la descripción queda "Kg". Los números romanos van en mayúscula ("II").
 - No se puede eliminar un producto que está en una lista de precios, en una factura o en una compra: "El producto está asociado a una lista de precios y no puede ser eliminado." (o factura / compra).
@@ -31,4 +31,5 @@ Administrar los productos que se compran y se venden (frutas, verduras, procesad
 
 ## Consideraciones
 - La normalización la hace el backend (`CapitalizedFieldsMixin` en `ProductCreateSerializer` y `ProductUpdateSerializer`), así que aplica a cualquier cliente de la API.
+- El control de repetidos es un `UniqueValidator` (`lookup='iexact'`) en los mismos serializers y corre después de la normalización. Al editar, el producto no se compara consigo mismo.
 - Los productos cargados antes de DEV-145 se normalizaron con la migración `producto/0003_capitalizar_datos_existentes`.
