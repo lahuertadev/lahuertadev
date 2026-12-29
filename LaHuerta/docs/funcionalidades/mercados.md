@@ -15,6 +15,8 @@ Administrar los mercados donde están los puestos de los proveedores (Central, 3
 
 ## Validaciones importantes
 - La descripción es obligatoria y no se puede repetir: "Ya existe un mercado con esa descripción."
+- La descripción se guarda como un nombre de lugar, sin importar cómo se tipee: mayúscula inicial en cada palabra, los conectores "de", "del" e "y" en minúscula salvo al principio y las abreviaturas con punto ("LINIERS" queda "Liniers", "3 DE FEBRERO" queda "3 de Febrero", "gral rodríguez" queda "Gral. Rodríguez"). Es la misma normalización de las direcciones de los clientes (`capitalize_address` de `core/text.py`).
+- La comparación contra los existentes se hace con la descripción ya normalizada: "LINIERS" y "Liniers" son el mismo mercado.
 - Los mercados del sistema (Central y 3 de Febrero) tienen candado: no se editan ni se eliminan.
 - No se puede eliminar un mercado que tiene proveedores: "No se puede eliminar el mercado porque tiene proveedores asociados." Primero hay que cambiarles el mercado a esos proveedores.
 - Eliminar un mercado nunca borra proveedores: la base de datos también lo impide (relación protegida), así que no se pierden sus compras, pagos, movimientos de vacíos ni contactos.

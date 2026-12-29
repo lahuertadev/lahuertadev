@@ -17,6 +17,7 @@ Administrar las unidades en que se venden los productos (Unidad, Kilogramo, Caj�
 ## Validaciones importantes
 - Los tres campos son obligatorios. Descripción hasta 20 caracteres y abreviatura hasta 5.
 - La descripción no se puede repetir: "Ya existe un tipo de unidad con esa descripción."
+- La descripción se guarda con mayúscula inicial en cada palabra y sin espacios repetidos, sin importar cómo se tipee ("MEDIO kilo" queda "Medio Kilo"). La abreviatura se guarda como se escribe, porque así se ve en listas de precios y facturas ("kg").
 - La abreviatura tampoco, sin distinguir mayúsculas ("kg" y "KG" son la misma): "Ya existe un tipo de unidad con esa abreviatura."
 - Los registros del sistema (Unidad, Kilogramo, Planta, Diente) tienen candado: no se editan ni se eliminan.
 - No se puede eliminar un tipo de unidad que tiene productos.
