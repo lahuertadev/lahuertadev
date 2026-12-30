@@ -4,7 +4,7 @@ from django.contrib.auth.tokens import default_token_generator
 from django.utils.http import urlsafe_base64_encode
 from django.utils.encoding import force_str
 from django.utils import timezone
-from datetime import timedelta
+from datetime import datetime, timedelta
 from rest_framework.test import APIClient
 from rest_framework import status
 from autenticacion.models import Usuario
@@ -1198,6 +1198,27 @@ def test_user_list_view_allows_superuser(api_client, superuser, administrator):
     assert administrator.email in emails
 
 @pytest.mark.django_db
+def test_user_list_view_returns_last_login(api_client, superuser, administrator):
+    last_login = timezone.make_aware(datetime(2026, 12, 30, 14, 30))
+    Usuario.objects.filter(pk=administrator.pk).update(last_login=last_login)
+    api_client.force_authenticate(user=superuser)
+
+    response = api_client.get('/api/auth/users/')
+
+    users = {user['email']: user for user in response.data}
+    assert users[administrator.email]['last_login'] == '2026-12-30T14:30:00-03:00'
+
+@pytest.mark.django_db
+def test_user_list_view_returns_null_last_login_for_user_who_never_logged_in(api_client, superuser, administrator):
+    Usuario.objects.filter(pk=administrator.pk).update(last_login=None)
+    api_client.force_authenticate(user=superuser)
+
+    response = api_client.get('/api/auth/users/')
+
+    users = {user['email']: user for user in response.data}
+    assert users[administrator.email]['last_login'] is None
+
+@pytest.mark.django_db
 def test_user_list_view_denies_administrator(api_client, administrator):
     api_client.force_authenticate(user=administrator)
 
@@ -1238,6 +1259,21 @@ def test_user_detail_view_allows_superuser(api_client, superuser, administrator)
     assert response.data['id'] == administrator.id
     assert response.data['email'] == administrator.email
     assert response.data['role'] == administrator.role
+
+@pytest.mark.django_db
+def test_user_detail_view_returns_account_status(api_client, superuser, administrator):
+    """
+    El detalle trae el estado de la cuenta, para cambiar el rol y el estado desde el detalle en mobile.
+    """
+    last_login = timezone.make_aware(datetime(2026, 12, 30, 14, 30))
+    Usuario.objects.filter(pk=administrator.pk).update(last_login=last_login, approved_at=None, is_active=False)
+    api_client.force_authenticate(user=superuser)
+
+    response = api_client.get(f'/api/auth/users/{administrator.id}/')
+
+    assert response.data['is_active'] is False
+    assert response.data['approved_at'] is None
+    assert response.data['last_login'] == '2026-12-30T14:30:00-03:00'
 
 @pytest.mark.django_db
 def test_user_detail_view_denies_administrator(api_client, administrator, superuser):

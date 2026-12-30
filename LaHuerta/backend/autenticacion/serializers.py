@@ -85,8 +85,8 @@ class UserResponseSerializer(serializers.ModelSerializer):
     """
     class Meta:
         model = Usuario
-        fields = ['id', 'email', 'username', 'first_name', 'last_name', 'role', 'is_active', 'email_verified', 'date_joined', 'approved_at']
-        read_only_fields = ['id', 'date_joined', 'approved_at']
+        fields = ['id', 'email', 'username', 'first_name', 'last_name', 'role', 'is_active', 'email_verified', 'date_joined', 'approved_at', 'last_login']
+        read_only_fields = ['id', 'date_joined', 'approved_at', 'last_login']
 
 class PasswordResetRequestSerializer(serializers.Serializer):
     """
@@ -191,6 +191,15 @@ class ProfileSerializer(serializers.ModelSerializer):
             return None
         request = self.context.get('request')
         return request.build_absolute_uri(obj.avatar.url) if request else obj.avatar.url
+
+class UserDetailSerializer(ProfileSerializer):
+    """
+    DTO de solo lectura del detalle de un usuario para el Socio: el perfil más el estado de la cuenta
+    (activo, aprobado y último login), para gestionar el rol y el estado desde el detalle en mobile.
+    """
+    class Meta(ProfileSerializer.Meta):
+        fields = ProfileSerializer.Meta.fields + ['is_active', 'approved_at', 'last_login']
+        read_only_fields = fields
 
 class ProfileUpdateSerializer(CapitalizedFieldsMixin, serializers.ModelSerializer):
     """

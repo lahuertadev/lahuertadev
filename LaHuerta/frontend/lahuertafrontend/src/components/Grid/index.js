@@ -22,6 +22,9 @@ import RoundedCheckbox from '../RoundedCheckbox';
  *                         (default 1, igual para todas).
  *                         truncateAtMaxChars: true corta el texto en MAX_CONTENT_CHARS caracteres con "…",
  *                         en web y en mobile, y lo muestra completo en el tooltip (ej. nombres de clientes).
+ *                         tooltip: (row) => string — tooltip propio de la celda, aunque el texto no esté cortado
+ *                         (ej. la fecha y hora exacta de "hace 3 horas"). Igual que el del texto cortado: al pasar
+ *                         el mouse o manteniendo apretado en mobile.
  *   onEdit            — (id) => void
  *   onDelete          — (id) => void
  *   onDetail          — (id) => void  (opcional — omitir para ocultar el botón)
@@ -96,7 +99,8 @@ function calculateColumnWidths(rows, columns, isMobile = false) {
 // en mobile. En mobile el toque corto sigue abriendo el detalle; el toque largo que abrió
 // el tooltip no lo abre.
 // maxChars: además del corte por ancho, corta el texto en esa cantidad de caracteres (igual en web y en mobile).
-function TruncatedCell({ value, align = 'left', maxChars }) {
+// tooltip: texto propio del tooltip; si viene, se muestra siempre en vez del texto completo.
+function TruncatedCell({ value, align = 'left', maxChars, tooltip }) {
   const [isTruncated, setIsTruncated] = React.useState(false);
   const isTouchingRef = React.useRef(false);
   const openedByLongPressRef = React.useRef(false);
@@ -108,7 +112,7 @@ function TruncatedCell({ value, align = 'left', maxChars }) {
 
   return (
     <Tooltip
-      title={isTruncated || cutByChars ? text : ''}
+      title={tooltip || (isTruncated || cutByChars ? text : '')}
       placement="top"
       arrow
       enterTouchDelay={600}
@@ -152,6 +156,7 @@ const withTruncatedCells = (columns) =>
         value={params.formattedValue ?? params.value}
         align={column.align}
         maxChars={column.truncateAtMaxChars ? MAX_CONTENT_CHARS : undefined}
+        tooltip={column.tooltip ? column.tooltip(params.row) : undefined}
       />
     ),
   }));

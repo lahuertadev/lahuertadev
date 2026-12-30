@@ -160,6 +160,9 @@ DATABASES = {
         'PASSWORD': config('DB_PASSWORD'),
         'HOST': config('DB_HOST'),
         'PORT': config('DB_PORT', default=3306, cast=int),
+        # Los datetimes se guardan en hora argentina, no en UTC (DEV-140). Los registros
+        # previos se convirtieron con autenticacion/0010_fechas_hora_argentina.
+        'TIME_ZONE': 'America/Argentina/Buenos_Aires',
     }
 }
 
