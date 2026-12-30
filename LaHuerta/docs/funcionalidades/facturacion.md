@@ -50,6 +50,8 @@ La regla para la selección automática del tipo de factura según la condición
 
 Se puede editar (fecha, cliente, productos) y eliminar siempre que no tenga pagos imputados y no se haya facturado (ver [Factura a partir del remito del día](#factura-a-partir-del-remito-del-día)).
 
+Al editar, el **tipo de comprobante no se puede cambiar** (el selector queda fijo y el backend responde 400 si llega otro tipo). Antes se podía pasar un remito a Factura A desde Editar: quedaba en la solapa Facturas sin CAE y sin existir en ARCA, editable y con el detalle mostrando el remito. Para facturar un remito se usa Nueva factura eligiéndolo en "Remito a facturar".
+
 ## Flujo de uso — Factura electrónica (ARCA/AFIP)
 
 1. Ir a Facturas → Nueva
@@ -134,6 +136,7 @@ La edición de un remito sigue el mismo criterio: con lista se recalcula desde l
 - `factura_asociada` tiene que ser un remito (comprobante sin `codigo_afip`), del mismo cliente y sin facturar
 - Un remito no puede tener comprobante asociado
 - Un remito facturado no se puede editar ni eliminar (409)
+- El tipo de comprobante no se puede cambiar al editar (400)
 
 **Remito y Factura electrónica:**
 - Si el cliente tiene lista, todos los productos deben tener precio en esa lista (el precio enviado desde el formulario se ignora)

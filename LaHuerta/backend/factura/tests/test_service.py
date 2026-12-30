@@ -10,7 +10,7 @@ from factura.exceptions import (
     BillNotFoundException, BillHasPaymentsException,
     BillAlreadyEmittedException, PriceNotFoundError, DebitNoteValidationError,
     CreditNoteValidationError, DeliveryNoteInvoiceValidationError,
-    DeliveryNoteAlreadyInvoicedException,
+    DeliveryNoteAlreadyInvoicedException, BillTypeChangeNotAllowedException,
 )
 from arca.exceptions import WSAAAuthenticationError, WSFEEmissionError
 from core.tests.mocks import mock_bill, mock_bill_type, mock_client, mock_product, mock_product_price, mock_sale_type
@@ -633,6 +633,34 @@ def test_update_bill_fecha():
 
     service.update_bill(1, {'fecha': date(2026, 7, 1)})
 
+    assert bill.fecha == date(2026, 7, 1)
+    bill_repo.save.assert_called_once()
+
+
+def test_update_bill_cambio_de_tipo_raises():
+    service, bill_repo, bill_product_repo, client_repo, *_ = _make_service()
+    delivery_note_type = mock_bill_type(codigo_afip=None, descripcion="Remito")
+    bill = mock_bill(cae=None, cliente=mock_client(), tipo_factura=delivery_note_type)
+    bill_repo.get_by_id.return_value = bill
+
+    with pytest.raises(BillTypeChangeNotAllowedException):
+        service.update_bill(1, {'tipo_factura': mock_bill_type(codigo_afip=1, descripcion="Factura A")})
+
+    assert bill.tipo_factura is delivery_note_type
+    bill_repo.save.assert_not_called()
+    bill_product_repo.replace_products.assert_not_called()
+    client_repo.update_balance.assert_not_called()
+
+
+def test_update_bill_mismo_tipo_se_guarda():
+    service, bill_repo, *_ = _make_service()
+    delivery_note_type = mock_bill_type(codigo_afip=None, descripcion="Remito")
+    bill = mock_bill(cae=None, cliente=mock_client(), tipo_factura=delivery_note_type)
+    bill_repo.get_by_id.return_value = bill
+
+    service.update_bill(1, {'tipo_factura': delivery_note_type, 'fecha': date(2026, 7, 1)})
+
+    assert bill.tipo_factura is delivery_note_type
     assert bill.fecha == date(2026, 7, 1)
     bill_repo.save.assert_called_once()
 
