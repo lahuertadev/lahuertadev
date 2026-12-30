@@ -7,6 +7,7 @@ from rest_framework.parsers import JSONParser
 
 from producto.models import Producto
 from producto.views import ProductViewSet
+from producto.repositories import ProductRepository
 from producto.interfaces import IProductRepository
 from producto.exceptions import ProductNotFoundException
 from core.tests.factories import make_category, make_container_type, make_product, make_unit_type
@@ -232,6 +233,37 @@ def test_create_duplicate_description_returns_custom_message(factory, viewset, f
     assert response.data["descripcion"][0] == "Producto con esa descripción ya existe."
 
 
+@pytest.mark.django_db
+def test_create_duplicate_description_ignores_case_and_spaces(factory, viewset, fk_data):
+    category, container_type, unit_type = fk_data
+    make_product(
+        descripcion="Manzana Roja",
+        categoria=category,
+        tipo_contenedor=container_type,
+        tipo_unidad=unit_type,
+        cantidad_por_bulto=10,
+        peso_aproximado=1.0,
+    )
+
+    request = factory.post(
+        "/product/",
+        {
+            "descripcion": "  MANZANA   roja ",
+            "categoria": category.id,
+            "tipo_contenedor": container_type.id,
+            "tipo_unidad": unit_type.id,
+            "cantidad_por_bulto": 10,
+            "peso_aproximado": 1.0,
+        },
+        format="json",
+    )
+    drf_request = Request(request, parsers=[JSONParser()])
+    response = viewset.create(drf_request)
+
+    assert response.status_code == 400
+    assert response.data["descripcion"][0] == "Producto con esa descripción ya existe."
+
+
 # ------------------------- UPDATE/PATCH --------------------
 @pytest.mark.django_db
 def test_patch_success(factory, viewset, fk_data):
@@ -320,6 +352,39 @@ def test_patch_duplicate_description_returns_custom_message(factory, viewset, fk
 
     assert response.status_code == 400
     assert response.data["descripcion"][0] == "Producto con esa descripción ya existe."
+
+
+@pytest.mark.django_db
+def test_update_keeping_own_description_succeeds(factory, fk_data):
+    category, container_type, unit_type = fk_data
+    product = make_product(
+        descripcion="Tomate",
+        categoria=category,
+        tipo_contenedor=container_type,
+        tipo_unidad=unit_type,
+        cantidad_por_bulto=10,
+        peso_aproximado=1.0,
+    )
+    viewset = ProductViewSet(repository=ProductRepository())
+
+    request = factory.put(
+        f"/product/{product.id}/",
+        {
+            "descripcion": "Tomate",
+            "categoria": category.id,
+            "tipo_contenedor": container_type.id,
+            "tipo_unidad": unit_type.id,
+            "cantidad_por_bulto": 12,
+            "peso_aproximado": 1.0,
+        },
+        format="json",
+    )
+    drf_request = Request(request, parsers=[JSONParser()])
+    response = viewset.update(drf_request, pk=product.id)
+
+    product.refresh_from_db()
+    assert response.status_code == 200
+    assert product.cantidad_por_bulto == 12
 
 
 # ------------------------- DELETE --------------------------

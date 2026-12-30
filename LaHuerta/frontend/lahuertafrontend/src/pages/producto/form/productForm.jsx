@@ -183,7 +183,7 @@ const ProductForm = () => {
   };
 
   //* Submit
-  const handleSubmit = async (values) => {
+  const handleSubmit = async (values, { setFieldError }) => {
     const mappedValues = mapFormDataToBackend(values);
 
     try {
@@ -197,7 +197,12 @@ const ProductForm = () => {
 
       navigate('/product');
     } catch (error) {
-      console.error('Error enviando el formulario:', error);
+      //* Descripción repetida: el aviso va en el campo, así se corrige sin perder lo cargado.
+      const descriptionError = error?.response?.data?.descripcion?.[0];
+      if (descriptionError) {
+        setFieldError('description', descriptionError);
+        return;
+      }
       showToast(extractErrorMessage(error), { variant: 'error' });
     }
   };
