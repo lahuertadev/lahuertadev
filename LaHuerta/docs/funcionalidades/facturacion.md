@@ -190,6 +190,8 @@ En facturas y remitos, el `precio_aplicado` de cada renglón se redondea **para 
 ## Pantallas involucradas
 
 - `/bill` — Listado con tabs Facturas / Remitos, filtros y badges por tipo
+  - En la columna Acción, junto a la lupa, Descargar (flecha) abre el mismo "Imprimir / Guardar PDF" de la vista del comprobante sin salir del listado, tanto para facturas como para remitos. Carga la vista de impresión en un iframe oculto con `?print=1` (`utils/billDownload.js`, `hooks/useAutoPrint.js`), así el PDF es idéntico al del detalle. Mientras se prepara, el botón queda grisado; si el comprobante no carga, avisa con un error. En mobile no hay columna de acciones: se descarga desde el detalle.
+  - El PDF se propone con el nombre "<tipo> <cliente> <dd-mm-aa>" (ej. "Remito Kona 30-12-26", "Factura A Kona 30-12-26"), tanto al descargar desde el listado como con "Imprimir / Guardar PDF" en la vista del comprobante: es el título de la pestaña mientras se imprime.
 - `/bill/create` — Formulario de creación
 - `/bill/edit/:id` — Formulario de edición (solo remitos sin pagos)
 - `/bill/detail/:id` — Vista de detalle

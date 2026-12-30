@@ -8,6 +8,9 @@ import { billUrl } from '../../../constants/urls';
 import SpotlightButton from '../../../components/SpotlightButton';
 import BackButton from '../../../components/BackButton';
 import { useDarkModeSync } from '../../../hooks/useDarkModeSync';
+import { useAutoPrint } from '../../../hooks/useAutoPrint';
+import { useDocumentTitle } from '../../../hooks/useDocumentTitle';
+import { getBillFileName } from '../../../utils/billDownload';
 import '../../../styles/print-invoice.css';
 import logoLaHuerta from '../../../assets/logo-lahuerta-sin-fondo.png';
 import { formatLocality, formatProvince, formatStreet } from '../../../utils/address';
@@ -60,11 +63,18 @@ const InvoicePrintView = () => {
   const theme = useDarkModeSync();
   const [bill, setBill] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  // El título es el nombre que propone el navegador al guardar el PDF; se pone antes de imprimir.
+  useDocumentTitle(bill ? getBillFileName(bill) : null);
+  useAutoPrint({ ready: Boolean(bill), failed: loadFailed });
 
   useEffect(() => {
     axios.get(`${billUrl}${id}/`)
       .then((r) => setBill(r.data))
-      .catch(console.error)
+      .catch((error) => {
+        console.error(error);
+        setLoadFailed(true);
+      })
       .finally(() => setLoading(false));
   }, [id]);
 

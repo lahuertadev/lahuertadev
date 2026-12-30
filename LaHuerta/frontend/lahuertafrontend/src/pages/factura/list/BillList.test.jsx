@@ -1,13 +1,18 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import axios from 'axios';
 import BillList from '.';
 import { ToastProvider } from '../../../context/ToastContext';
 import { billTypeUrl } from '../../../constants/urls';
+import { downloadBill } from '../../../utils/billDownload';
 
 jest.mock('axios', () => ({ get: jest.fn(), post: jest.fn(), delete: jest.fn() }));
 jest.mock('../../../components/DatePicker', () => ({ label }) => <span>{label}</span>);
+jest.mock('../../../utils/billDownload', () => ({
+  ...jest.requireActual('../../../utils/billDownload'),
+  downloadBill: jest.fn(),
+}));
 
 const BILL = {
   id: 5, fecha: '2026-11-23', total: '1000000.00', numero_comprobante: 3, cae: null,
@@ -88,4 +93,47 @@ test('un remito ya facturado no se puede editar ni eliminar', async () => {
   // Editar y Eliminar quedan grisados; Detalle sigue disponible.
   expect(invoicedCell.querySelectorAll('button[disabled]')).toHaveLength(2);
   expect(invoicedCell.querySelector('[data-tour="grid-detail"]')).not.toBeNull();
+});
+
+describe('Descargar desde el listado', () => {
+  const downloadButton = (id) => document.querySelector(`[data-id="${id}"] [data-field="actions"] button[aria-label="Descargar"]`);
+
+  test('cada factura tiene Descargar en la columna Acción y descarga ese comprobante', async () => {
+    downloadBill.mockResolvedValue();
+    await renderList();
+
+    fireEvent.click(downloadButton(5));
+
+    expect(downloadBill).toHaveBeenCalledWith(5, 'Factura A Kona 23-11-26');
+  });
+
+  test('los remitos también se descargan desde el listado', async () => {
+    downloadBill.mockResolvedValue();
+    await renderList();
+    fireEvent.click(screen.getByRole('tab', { name: 'Remitos' }));
+    await screen.findByText('Clöe');
+
+    fireEvent.click(downloadButton(6));
+
+    expect(downloadBill).toHaveBeenCalledWith(6, 'Remito Clöe 23-11-26');
+  });
+
+  test('mientras se prepara la descarga el botón queda grisado', async () => {
+    downloadBill.mockReturnValue(new Promise(() => {}));
+    await renderList();
+
+    fireEvent.click(downloadButton(5));
+
+    await waitFor(() => expect(document.querySelector('[data-id="5"] [data-field="actions"] button[aria-label="Descargar"]')).toBeNull());
+    expect(document.querySelectorAll('[data-id="5"] [data-field="actions"] button[disabled]')).toHaveLength(1);
+  });
+
+  test('si el comprobante no se puede descargar avisa con un error', async () => {
+    downloadBill.mockRejectedValue(new Error('No se pudo descargar el comprobante.'));
+    await renderList();
+
+    fireEvent.click(downloadButton(5));
+
+    expect(await screen.findByText('No se pudo descargar el comprobante.')).toBeInTheDocument();
+  });
 });

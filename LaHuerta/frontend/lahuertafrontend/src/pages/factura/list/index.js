@@ -6,6 +6,9 @@ import { formatCurrency } from '../../../utils/currency';
 import { formatDate } from '../../../utils/date';
 import GenericList from '../../../components/List';
 import { useNavigate } from 'react-router-dom';
+import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
+import { downloadBill, getBillFileName } from '../../../utils/billDownload';
+import { useToast } from '../../../context/ToastContext';
 
 const mapBills = (filterFn) => (data) =>
   data
@@ -19,6 +22,7 @@ const mapBills = (filterFn) => (data) =>
       amount: formatCurrency(bill.total),
       cae: bill.cae,
       invoiced: bill.facturado,
+      fileName: getBillFileName(bill),
     }));
 
 const buildTabsData = (facturaOptions, remitoOptions) => [
@@ -86,12 +90,11 @@ const buildTabsData = (facturaOptions, remitoOptions) => [
   },
 ];
 
-// Detalle, Editar y Eliminar en una sola columna "Acción" (como Pagos de Clientes).
-const SHARED = { groupActions: true };
-
 const BillList = () => {
   const navigate = useNavigate();
+  const { showToast } = useToast();
   const [activeTab, setActiveTab] = useState(0);
+  const [downloadingId, setDownloadingId] = useState(null);
   const [tabsData, setTabsData] = useState(buildTabsData([], []));
 
   useEffect(() => {
@@ -108,6 +111,34 @@ const BillList = () => {
 
   const current = tabsData[activeTab];
 
+  const handleDownload = async (row) => {
+    setDownloadingId(row.id);
+    try {
+      await downloadBill(row.id, row.fileName);
+    } catch (err) {
+      showToast(err.message, { variant: 'error' });
+    } finally {
+      setDownloadingId(null);
+    }
+  };
+
+  // Detalle, Descargar, Editar y Eliminar en una sola columna "Acción" (como Pagos de Clientes).
+  // Descargar abre el mismo "Imprimir / Guardar PDF" del detalle sin salir del listado. En mobile no hay
+  // columna de acciones: se descarga desde el detalle.
+  const shared = {
+    groupActions: true,
+    extraActions: [
+      {
+        key: 'download',
+        label: 'Descargar',
+        icon: FileDownloadOutlinedIcon,
+        onClick: handleDownload,
+        isEnabled: (row) => row.id !== downloadingId,
+        disabledReason: 'Preparando la descarga…',
+      },
+    ],
+  };
+
   // Solapas Facturas / Remitos debajo del título, como Vigentes / Anulados en Pagos de Clientes. Las maneja
   // esta pantalla: cada una tiene su título, filtros y botón, y separa los comprobantes al mapear los datos.
   const tabs = {
@@ -121,7 +152,7 @@ const BillList = () => {
   return (
     <GenericList
       key={activeTab}
-      data={{ ...current.data, ...SHARED, tabs }}
+      data={{ ...current.data, ...shared, tabs }}
       onAdd={() => navigate('/bill/create')}
     />
   );
