@@ -21,3 +21,6 @@ class DeliveryNoteInvoiceValidationError(Exception):
 
 class DeliveryNoteAlreadyInvoicedException(Exception):
     pass
+
+class BillTypeChangeNotAllowedException(Exception):
+    pass

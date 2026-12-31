@@ -661,9 +661,11 @@ const FacturaForm = () => {
         {/* Tipo de facturación */}
         <div className="flex flex-col gap-1" data-tour="bill-type" data-tour-complete={Boolean(selectedBillType)}>
           <label className={labelCls}>Tipo de facturación *</label>
+          {/* Al editar, el tipo queda fijo: cambiarlo pasaría un remito a factura sin emitirla en ARCA. */}
           <Autocomplete
             options={billTypes}
             value={selectedBillType}
+            disabled={isEdit}
             onChange={(_, billType) => {
               const noteTypeChanged = MANUAL_PRICE_CODES.has(billType?.codigo_afip) !== isNoteType;
               if (noteTypeChanged) setItems([{ ...EMPTY_ITEM }]);
@@ -683,6 +685,11 @@ const FacturaForm = () => {
               />
             )}
           />
+          {isEdit && (
+            <p className="text-xs text-on-surface-muted">
+              El tipo no se puede cambiar. Para facturar un remito, hacé una nueva factura y elegilo.
+            </p>
+          )}
           <FieldError message={errors.billType} />
         </div>
 

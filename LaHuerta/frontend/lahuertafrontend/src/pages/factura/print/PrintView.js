@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { ThemeProvider } from '@mui/material/styles';
 import PrintOutlinedIcon from '@mui/icons-material/PrintOutlined';
@@ -7,6 +7,9 @@ import { billUrl } from '../../../constants/urls';
 import SpotlightButton from '../../../components/SpotlightButton';
 import BackButton from '../../../components/BackButton';
 import { useDarkModeSync } from '../../../hooks/useDarkModeSync';
+import { useAutoPrint } from '../../../hooks/useAutoPrint';
+import { useDocumentTitle } from '../../../hooks/useDocumentTitle';
+import { getBillFileName } from '../../../utils/billDownload';
 import '../../../styles/print-remito.css';
 import logoLaHuerta from '../../../assets/logo-lahuerta-sin-fondo.png';
 import { formatLocality, formatStreet } from '../../../utils/address';
@@ -26,28 +29,37 @@ const formatDateAR = (isoDate) => {
   return `${d}/${m}/${y}`;
 };
 
-// Renglones por hoja: es lo máximo que entra en un A4 impreso (con 21 el remito pasa a otra hoja).
-const ITEMS_PER_PAGE = 20;
+// Renglones por hoja: con 28 entra la firma en un A4 impreso (ver el margen del pie en print-remito.css).
+const ITEMS_PER_PAGE = 28;
 // Cada remito se imprime una vez por copia, cada una con su leyenda.
 const COPIES = ['ORIGINAL', 'DUPLICADO'];
 
 const BillPrintView = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const theme = useDarkModeSync();
   const [bill, setBill] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  // El título es el nombre que propone el navegador al guardar el PDF; se pone antes de imprimir.
+  useDocumentTitle(bill ? getBillFileName(bill) : null);
+  useAutoPrint({ ready: Boolean(bill), failed: loadFailed });
 
   useEffect(() => {
     axios.get(`${billUrl}${id}/`)
       .then((r) => {
         if (r.data.cae) {
-          navigate(`/bill/invoice/${id}`, { replace: true });
+          // Conserva ?print=1 de la descarga desde el listado.
+          navigate(`/bill/invoice/${id}${location.search}`, { replace: true });
           return;
         }
         setBill(r.data);
       })
-      .catch(console.error)
+      .catch((error) => {
+        console.error(error);
+        setLoadFailed(true);
+      })
       .finally(() => setLoading(false));
   }, [id]);
 
@@ -72,7 +84,7 @@ const BillPrintView = () => {
         <SpotlightButton variant="primary" onClick={() => window.print()} className="w-full sm:w-auto px-5 py-2 text-sm">
           <PrintOutlinedIcon fontSize="small" /> Imprimir / Guardar PDF
         </SpotlightButton>
-        <BackButton onClick={() => navigate('/bill')} label="Volver al listado" className="w-full sm:w-auto px-5 py-2 text-sm" />
+        <BackButton onClick={() => navigate('/bill')} label="Volver al listado" className="w-full sm:w-auto px-5 py-2 text-sm" data-tour="bill-back-to-list" />
       </div>
 
       {/* ══════════════════ REMITO ══════════════════ */}

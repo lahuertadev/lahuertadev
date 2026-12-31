@@ -1,4 +1,5 @@
 from rest_framework import serializers
+from rest_framework.validators import UniqueValidator
 from core.mixins import CapitalizedFieldsMixin
 from .models import Producto
 from categoria.models import Categoria
@@ -7,6 +8,13 @@ from tipo_unidad.models import TipoUnidad
 from categoria.serializers import CategorySerializer
 from tipo_contenedor.serializers import ContainerTypeSerializer
 from tipo_unidad.serializers import UnitTypeSerializer
+
+def unique_description_validator():
+    '''
+    Rechaza una descripción repetida sin distinguir mayúsculas. Los espacios ya llegan
+    normalizados por CapitalizedFieldsMixin.
+    '''
+    return UniqueValidator(queryset=Producto.objects.all(), lookup='iexact', message='Producto con esa descripción ya existe.')
 
 class ProductSerializer(serializers.ModelSerializer):
     '''
@@ -56,6 +64,7 @@ class ProductCreateSerializer(CapitalizedFieldsMixin, serializers.ModelSerialize
         ]
         
         extra_kwargs = {
+            'descripcion': {'validators': [unique_description_validator()]},
             'cantidad_por_bulto': {'required': False, 'allow_null': True},
             'peso_aproximado': {'required': False, 'allow_null': True},
         }
@@ -83,7 +92,7 @@ class ProductUpdateSerializer(CapitalizedFieldsMixin, serializers.ModelSerialize
 
         #* Hace que los datos no sean requeridos ya que es una actualización. 
         extra_kwargs = {
-            'descripcion': {'required': False},
+            'descripcion': {'required': False, 'validators': [unique_description_validator()]},
             'cantidad_por_bulto': {'required': False, 'allow_null': True},
             'peso_aproximado': {'required': False, 'allow_null': True},
         }

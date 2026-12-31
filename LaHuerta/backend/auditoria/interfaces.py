@@ -16,6 +16,10 @@ class IAuditRepository(ABC):
         pass
 
     @abstractmethod
+    def get_bill_types(self):
+        pass
+
+    @abstractmethod
     def get_changes(self, model, date_from=None, date_to=None, user=None, change_type=None,
                     cancel_lookup=None, cancel_value=None, limit=None):
         pass

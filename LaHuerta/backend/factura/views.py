@@ -13,7 +13,7 @@ from .serializers import (
 from .exceptions import (
     BillNotFoundException, BillHasPaymentsException, BillAlreadyEmittedException, PriceNotFoundError,
     DebitNoteValidationError, CreditNoteValidationError, DeliveryNoteInvoiceValidationError,
-    DeliveryNoteAlreadyInvoicedException,
+    DeliveryNoteAlreadyInvoicedException, BillTypeChangeNotAllowedException,
 )
 from .factory import build_bill_service
 from arca.exceptions import WSAAAuthenticationError, WSFEEmissionError
@@ -133,7 +133,7 @@ class BillViewSet(viewsets.ViewSet):
         except (BillAlreadyEmittedException, DeliveryNoteAlreadyInvoicedException) as e:
             return Response({'detail': str(e)}, status=status.HTTP_409_CONFLICT)
 
-        except PriceNotFoundError as e:
+        except (PriceNotFoundError, BillTypeChangeNotAllowedException) as e:
             return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
         except Exception as e:
@@ -169,7 +169,7 @@ class BillViewSet(viewsets.ViewSet):
         except (BillAlreadyEmittedException, DeliveryNoteAlreadyInvoicedException) as e:
             return Response({'detail': str(e)}, status=status.HTTP_409_CONFLICT)
 
-        except PriceNotFoundError as e:
+        except (PriceNotFoundError, BillTypeChangeNotAllowedException) as e:
             return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
         except Exception as e:

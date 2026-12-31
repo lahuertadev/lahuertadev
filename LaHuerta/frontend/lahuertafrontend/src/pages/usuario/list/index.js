@@ -20,6 +20,7 @@ const mapUserData = (data) => {
     // revisar/aprobar alguna vez y también tiene is_active=false).
     pendingApproval: !user.is_active && !user.approved_at,
     createdAt: formatDate(user.date_joined),
+    lastLogin: user.last_login,
   }));
 };
 

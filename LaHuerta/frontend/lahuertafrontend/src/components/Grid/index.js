@@ -22,6 +22,9 @@ import RoundedCheckbox from '../RoundedCheckbox';
  *                         (default 1, igual para todas).
  *                         truncateAtMaxChars: true corta el texto en MAX_CONTENT_CHARS caracteres con "…",
  *                         en web y en mobile, y lo muestra completo en el tooltip (ej. nombres de clientes).
+ *                         tooltip: (row) => string — tooltip propio de la celda, aunque el texto no esté cortado
+ *                         (ej. la fecha y hora exacta de "hace 3 horas"). Igual que el del texto cortado: al pasar
+ *                         el mouse o manteniendo apretado en mobile.
  *   onEdit            — (id) => void
  *   onDelete          — (id) => void
  *   onDetail          — (id) => void  (opcional — omitir para ocultar el botón)
@@ -47,6 +50,8 @@ import RoundedCheckbox from '../RoundedCheckbox';
  *                         marcar que esa acción está pendiente; attentionReason se suma al tooltip.
  *                         attentionTone: 'attention' (ámbar, default) | 'success' (verde), el color del
  *                         estado al que lleva la acción (ej. Cobrar → Cobrado).
+ *                         dataTour: data-tour del botón, para que un tutorial lo resalte en la fila
+ *                         (como grid-detail). Grisado no lleva data-tour, igual que Editar y Eliminar.
  *   getRowClassName   — (params) => string — para resaltar filas (ej. devolver 'row-highlighted'
  *                         cuando la fila tiene cambios sin guardar)
  */
@@ -96,7 +101,8 @@ function calculateColumnWidths(rows, columns, isMobile = false) {
 // en mobile. En mobile el toque corto sigue abriendo el detalle; el toque largo que abrió
 // el tooltip no lo abre.
 // maxChars: además del corte por ancho, corta el texto en esa cantidad de caracteres (igual en web y en mobile).
-function TruncatedCell({ value, align = 'left', maxChars }) {
+// tooltip: texto propio del tooltip; si viene, se muestra siempre en vez del texto completo.
+function TruncatedCell({ value, align = 'left', maxChars, tooltip }) {
   const [isTruncated, setIsTruncated] = React.useState(false);
   const isTouchingRef = React.useRef(false);
   const openedByLongPressRef = React.useRef(false);
@@ -108,7 +114,7 @@ function TruncatedCell({ value, align = 'left', maxChars }) {
 
   return (
     <Tooltip
-      title={isTruncated || cutByChars ? text : ''}
+      title={tooltip || (isTruncated || cutByChars ? text : '')}
       placement="top"
       arrow
       enterTouchDelay={600}
@@ -152,6 +158,7 @@ const withTruncatedCells = (columns) =>
         value={params.formattedValue ?? params.value}
         align={column.align}
         maxChars={column.truncateAtMaxChars ? MAX_CONTENT_CHARS : undefined}
+        tooltip={column.tooltip ? column.tooltip(params.row) : undefined}
       />
     ),
   }));
@@ -282,7 +289,7 @@ export default function DataGridDemo({
   const renderExtraAction = (action) => (params, buttonSx = actionButtonSx) => {
     const {
       label, icon: ActionIcon, onClick, isEnabled, disabledReason = `No se puede ${label.toLowerCase()}`, danger,
-      needsAttention, attentionReason, attentionTone,
+      needsAttention, attentionReason, attentionTone, dataTour,
     } = action;
     if (isEnabled && !isEnabled(params.row)) return renderDisabledButton(ActionIcon, disabledReason, params.row, buttonSx);
     const hover = danger ? { color: '#ef4444', background: 'rgba(239,68,68,0.06)' } : { color: '#4a7bc4', background: 'rgba(93,137,200,0.08)' };
@@ -293,6 +300,8 @@ export default function DataGridDemo({
         <button
           type="button"
           aria-label={title}
+          data-tour={dataTour}
+          data-tour-row={dataTour ? params.row.id : undefined}
           className={attention ? `action-attention${attentionTone === 'success' ? ' action-attention-success' : ''}` : undefined}
           style={buttonSx}
           onMouseEnter={e => { e.currentTarget.style.color = hover.color; e.currentTarget.style.background = hover.background; }}

@@ -858,15 +858,17 @@
     .remito-footer {
       display: flex;
       gap: 0;
-      padding: 0 32px 18px;
-      margin-top: 110px !important;
+      padding: 0 32px 8px;
+      margin-top: 60px !important;
       box-sizing: border-box;
       page-break-inside: avoid;
       break-inside: avoid;
     }
   
+    /* Alto del pie: el espacio para firmar es el margen de arriba; FIRMA / ACLARACIÓN quedan pegados
+       al borde de abajo, con solo el padding. Así entran más renglones en el A4. */
     .remito-footer-spacer {
-      height: 120px !important;
+      height: auto !important;
     }
   
     .remito-footer-col {

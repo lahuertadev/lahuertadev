@@ -305,6 +305,14 @@ select:not([multiple]) {
 /* ── Tutoriales guiados (driver.js, DEV-138) ───────────────────────────────────
    Globo con los tokens del tema (claro/oscuro). Los selectores llevan dos clases para
    ganarle a driver.css, que se carga después. */
+/* El guía también se ve en la vista del comprobante: al imprimirlo (o guardarlo en PDF) no sale. */
+@media print {
+  .driver-popover,
+  .driver-overlay {
+    display: none !important;
+  }
+}
+
 .driver-popover.tutorial-popover {
   background-color: var(--color-surface-card);
   color: var(--color-on-surface);

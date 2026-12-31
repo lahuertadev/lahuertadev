@@ -12,7 +12,8 @@ from auditoria.service import AuditService
 from cheque.models import Cheque
 from compra.models import Compra
 from gasto.models import Gasto
-from core.tests.mocks import mock_user
+from core.tests.mocks import mock_bill_type, mock_user
+from factura.models import Factura
 from pago_compra.models import PagoCompra
 from tipo_pago.models import TipoPago
 
@@ -452,6 +453,68 @@ def test_list_record_label_without_its_fields_uses_the_section_and_the_id(list_s
 
     assert change['record_label'] == 'Gastos · N.º 12'
 
+
+
+# ── Nombre de facturas y remitos ───────────────────────────────────────────────
+
+BILL_TYPES = {
+    15: mock_bill_type(id=15, descripcion='Factura A', abreviatura='A', codigo_afip=1),
+    20: mock_bill_type(id=20, descripcion='Remito', abreviatura='R', codigo_afip=None),
+    22: mock_bill_type(id=22, descripcion='Nota de Crédito B', abreviatura='NCB', codigo_afip=8),
+}
+
+
+@pytest.fixture
+def bill_repository(list_repository):
+    list_repository.get_model.side_effect = lambda label: Factura
+    list_repository.get_bill_types.return_value = BILL_TYPES
+    return list_repository
+
+
+@pytest.mark.parametrize('bill_type_id, number, expected', [
+    (15, 3, 'Factura A00000003 del 31/12/2026'),
+    (22, 1, 'Nota de Crédito NCB00000001 del 31/12/2026'),
+    (20, 15, 'Remito N.º 15 del 31/12/2026'),
+])
+def test_bill_is_named_by_its_type_and_number_not_by_its_id(list_service, bill_repository, bill_type_id, number, expected):
+    bill_repository.get_changes.return_value = [
+        _list_record(1, day=31, id=36, tipo_factura_id=bill_type_id, numero_comprobante=number, fecha=datetime.date(2026, 12, 31)),
+    ]
+
+    change = list_service.list_changes(entity='bill')[0]
+
+    assert change['record_label'] == expected
+
+
+def test_bill_without_number_uses_its_id(list_service, bill_repository):
+    bill_repository.get_changes.return_value = [
+        _list_record(1, day=31, id=36, tipo_factura_id=20, numero_comprobante=None, fecha=datetime.date(2026, 12, 31)),
+    ]
+
+    change = list_service.list_changes(entity='bill')[0]
+
+    assert change['record_label'] == 'Remito N.º 36 del 31/12/2026'
+
+
+def test_bill_types_are_read_once_for_the_whole_list(list_service, bill_repository):
+    bill_repository.get_changes.return_value = [
+        _list_record(index, day=31, id=index, tipo_factura_id=15, numero_comprobante=index, fecha=datetime.date(2026, 12, 31))
+        for index in range(1, 4)
+    ]
+
+    list_service.list_changes(entity='bill')
+
+    bill_repository.get_bill_types.assert_called_once()
+
+
+def test_bill_with_an_unknown_type_uses_the_section_and_the_id(list_service, bill_repository):
+    bill_repository.get_changes.return_value = [
+        _list_record(1, day=31, id=36, tipo_factura_id=99, numero_comprobante=3, fecha=datetime.date(2026, 12, 31)),
+    ]
+
+    change = list_service.list_changes(entity='bill')[0]
+
+    assert change['record_label'] == 'Facturas · N.º 36'
 
 
 def test_trail_has_the_section_and_the_name_of_the_record_as_it_is_now(service, repository):

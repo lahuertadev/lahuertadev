@@ -117,7 +117,7 @@ describe('mapTutorial', () => {
 
   test('arma la condición de avance de cada paso', () => {
     expect(tutorial.steps.map((s) => s.advance)).toEqual([
-      { route: '/client/create' },
+      { route: '/client/create', then: '/client/create' },
       { check: 'filled', confirm: true },
       { event: 'client-created' },
       { next: true },

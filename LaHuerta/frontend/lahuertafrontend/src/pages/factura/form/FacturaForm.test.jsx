@@ -124,6 +124,27 @@ test('el remito no ofrece remito a facturar', async () => {
   await waitFor(() => expect(screen.queryByLabelText('Remito a facturar')).not.toBeInTheDocument());
 });
 
+test('al editar un remito el tipo no se puede cambiar', async () => {
+  const defaultGet = axios.get.getMockImplementation();
+  axios.get.mockImplementation((url) => (
+    url === `${billUrl}${PENDING_DELIVERY_NOTE.id}/` ? Promise.resolve({ data: PENDING_DELIVERY_NOTE }) : defaultGet(url)
+  ));
+  render(
+    <ToastProvider>
+      <MemoryRouter initialEntries={[`/bill/edit/${PENDING_DELIVERY_NOTE.id}`]}>
+        <Routes>
+          <Route path="/bill/edit/:id" element={<FacturaForm />} />
+        </Routes>
+      </MemoryRouter>
+    </ToastProvider>,
+  );
+
+  const typeInput = screen.getByPlaceholderText('Buscar tipo de facturación...');
+  await waitFor(() => expect(typeInput).toHaveValue('Remito'));
+  expect(typeInput).toBeDisabled();
+  expect(screen.getByText(/El tipo no se puede cambiar/)).toBeInTheDocument();
+});
+
 test('el precio de la lista con fracción se muestra redondeado para arriba a la centena', async () => {
   const defaultGet = axios.get.getMockImplementation();
   axios.get.mockImplementation((url) => (
