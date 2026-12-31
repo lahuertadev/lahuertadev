@@ -25,6 +25,7 @@ class AuditService:
 
     def __init__(self, audit_repository):
         self.audit_repository = audit_repository
+        self._bill_types = None
 
     def get_audit_trail(self, entity, pk):
         config = AUDITED_ENTITIES.get(entity)
@@ -101,13 +102,31 @@ class AuditService:
             'type_label': type_label,
         }
 
-    @staticmethod
-    def _record_label(config, record, record_id):
+    def _record_label(self, config, record, record_id):
         '''El nombre del registro con los campos de la propia versión; si falta alguno, la sección y el id.'''
         try:
+            if config.get('record_label_builder') == 'bill':
+                return self._bill_record_label(record)
             return config['record_label'].format(**record.__dict__)
-        except (KeyError, ValueError, TypeError):
+        except (KeyError, ValueError, TypeError, AttributeError):
             return f"{config['label']} · N.º {record_id}"
+
+    def _bill_record_label(self, record):
+        '''
+        Factura o nota con su número de ARCA, como en el listado de Facturación ("Factura A00000003",
+        "Nota de Crédito NCB00000001"); un remito (o cualquier comprobante que no se emite en ARCA), con
+        su número de remito ("Remito N.º 15"). El tipo sale del catálogo, que se lee una sola vez.
+        '''
+        if self._bill_types is None:
+            self._bill_types = self.audit_repository.get_bill_types()
+        bill_type = self._bill_types[record.tipo_factura_id]
+        number = record.numero_comprobante or record.id
+        date = f'{record.fecha:%d/%m/%Y}'
+        if bill_type.codigo_afip is None:
+            return f'{bill_type.descripcion} N.º {number} del {date}'
+        # "Factura A" → "Factura", "Nota de Crédito B" → "Nota de Crédito": la letra ya va en el número.
+        kind = bill_type.descripcion.rsplit(' ', 1)[0]
+        return f'{kind} {bill_type.abreviatura}{number:08d} del {date}'
 
     def _build_changes(self, model, records):
         '''

@@ -6,7 +6,7 @@ from auditoria.repositories import AuditRepository
 from cheque.models import Cheque
 from compra.constants import BuyState
 from compra.models import Compra
-from core.tests.factories import make_check, make_check_state, make_expense, make_purchase, make_user
+from core.tests.factories import make_bill_type, make_check, make_check_state, make_expense, make_purchase, make_user
 from gasto.models import Gasto
 
 
@@ -18,6 +18,13 @@ class TestAuditRepository:
 
     def test_get_model_resolves_the_label(self):
         assert self.repo.get_model('gasto.Gasto') is Gasto
+
+    def test_get_bill_types_by_id(self):
+        delivery_note_type = make_bill_type(descripcion='Remito', codigo_afip=None)
+
+        bill_types = self.repo.get_bill_types()
+
+        assert bill_types[delivery_note_type.id] == delivery_note_type
 
     def test_record_exists(self):
         expense = make_expense()

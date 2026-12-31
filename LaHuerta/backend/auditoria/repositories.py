@@ -13,6 +13,10 @@ class AuditRepository(IAuditRepository):
     def record_exists(self, model, pk):
         return model._default_manager.filter(pk=pk).exists()
 
+    def get_bill_types(self):
+        '''Los tipos de comprobante por id, para nombrar las facturas y los remitos (es un catálogo chico).'''
+        return {bill_type.id: bill_type for bill_type in apps.get_model('tipo_factura.TipoFactura').objects.all()}
+
     def get_history(self, model, pk):
         '''Versiones del registro, de la más vieja a la más nueva, con el usuario que hizo cada cambio.'''
         return list(

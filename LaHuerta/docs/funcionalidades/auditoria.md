@@ -78,6 +78,7 @@ Los dos son solo para el socio (`IsSuperuser`).
 
 - La **anulación** es la modificación en la que el campo de estado pasa a anulado y la versión anterior no lo estaba. Un guardado posterior, con el registro todavía anulado, es una modificación. El filtro `updated` deja afuera las anulaciones.
 - El **nombre del registro** (`record_label`) se arma con los campos de la propia versión (`record_label` en `AUDITED_ENTITIES`), sin consultar relaciones, así que también sirve para un registro borrado.
+  - Las facturas son la excepción (`record_label_builder: 'bill'`): se nombran por su tipo y su número de comprobante, como en el listado de Facturación, no por el id interno. Una factura o nota emitida en ARCA va con su número completo ("Factura A00000003 del 31/12/2026", "Nota de Crédito NCB00000001 del …"), y un remito o cualquier comprobante que no se emite en ARCA, con su número propio ("Remito N.º 15 del 29/12/2026"). El tipo sale del catálogo `tipo_factura`, que se lee una sola vez por consulta. En mobile se ve el mismo nombre, cortado si no entra.
 - A diferencia del detalle, el listado muestra cada guardado, aunque no haya cambiado ningún campo: comparar cada versión con la anterior en todo el listado sería una consulta por fila.
 - Los campos que cambiaron se piden al abrir un cambio, con el detalle del registro (`/api/audit/<entity>/<record_id>/`), buscando el cambio por su `change_id`.
 - Devuelve 400 si un filtro no es válido o si `fecha_hasta` es anterior a `fecha_desde`.
