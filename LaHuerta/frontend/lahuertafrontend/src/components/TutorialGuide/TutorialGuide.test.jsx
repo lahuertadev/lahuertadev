@@ -293,6 +293,31 @@ test('después de guardar, un paso con "then" saltea el resto del otro camino', 
   expect(actions.goToStep).toHaveBeenCalledWith(5);
 });
 
+// Facturación: después de guardar se ve el comprobante (remito en /bill/detail, factura en /bill/invoice)
+// y se vuelve al listado, que también tiene los primeros pasos del tutorial.
+const receiptSteps = [
+  { path: '/bill', target: 'bill-tabs', title: 'Solapas', description: '', advance: { next: true } },
+  { path: '/bill/create', target: 'save', title: 'Guardar', description: '', advance: { event: 'bill-created' } },
+  { path: '/bill/detail/:id', target: 'back', title: 'Remito', description: '', advance: { route: '/bill', then: '/bill' } },
+  { path: '/bill/invoice/:id', target: 'back', title: 'Factura', description: '', advance: { route: '/bill', then: '/bill' } },
+  { path: '/bill', target: 'grid-detail', title: 'Detalle', description: '', advance: { next: true } },
+];
+
+test('la factura emitida pasa del paso del remito al de la factura', () => {
+  renderGuide('/bill/invoice/5', 2, '<button data-tour="back">Volver</button>', { tutorialSteps: receiptSteps });
+
+  expect(actions.goToStep).toHaveBeenCalledWith(3);
+});
+
+test('al volver del comprobante al listado sigue en las acciones, no en el primer paso del listado', () => {
+  renderGuide('/bill/invoice/5', 3, '<button data-tour="back">Volver</button>', { tutorialSteps: receiptSteps });
+
+  act(() => navigateTo('/bill'));
+
+  expect(actions.goToStep).toHaveBeenCalledWith(4);
+  expect(actions.goToStep).not.toHaveBeenCalledWith(0);
+});
+
 test('un paso que no es de navegación no salta hacia adelante: queda en pausa', () => {
   renderGuide('/payment/create/purchase', 1, '<div data-tour="buy"><select><option value="">-</option></select></div>', { tutorialSteps: branchSteps });
 

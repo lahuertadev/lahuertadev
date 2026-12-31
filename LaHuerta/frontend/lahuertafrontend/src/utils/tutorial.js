@@ -31,7 +31,9 @@ export const mapTutorial = (tutorial) => ({
     readyWhen: step.listo_cuando || undefined,
     advance: {
       next: { next: true },
-      route: { route: step.ruta_destino },
+      // Sigue en el primer paso posterior de esa ruta (ej. del comprobante se vuelve al listado sin
+      // retroceder a los primeros pasos de esa pantalla).
+      route: { route: step.ruta_destino, then: step.ruta_destino },
       // ruta_destino en un paso de guardado: en qué pantalla sigue (salta el resto de otro camino).
       event: { event: step.evento, then: step.ruta_destino || undefined },
       check: { check: step.condicion, confirm: step.confirmar },

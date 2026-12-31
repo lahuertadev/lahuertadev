@@ -84,7 +84,7 @@ const BillPrintView = () => {
         <SpotlightButton variant="primary" onClick={() => window.print()} className="w-full sm:w-auto px-5 py-2 text-sm">
           <PrintOutlinedIcon fontSize="small" /> Imprimir / Guardar PDF
         </SpotlightButton>
-        <BackButton onClick={() => navigate('/bill')} label="Volver al listado" className="w-full sm:w-auto px-5 py-2 text-sm" />
+        <BackButton onClick={() => navigate('/bill')} label="Volver al listado" className="w-full sm:w-auto px-5 py-2 text-sm" data-tour="bill-back-to-list" />
       </div>
 
       {/* ══════════════════ REMITO ══════════════════ */}

@@ -133,6 +133,7 @@ const BillList = () => {
         label: 'Descargar',
         icon: FileDownloadOutlinedIcon,
         onClick: handleDownload,
+        dataTour: 'grid-download',
         isEnabled: (row) => row.id !== downloadingId,
         disabledReason: 'Preparando la descarga…',
       },

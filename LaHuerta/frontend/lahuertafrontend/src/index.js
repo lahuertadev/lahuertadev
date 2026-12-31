@@ -77,6 +77,7 @@ import Register from "./pages/authentication/Register";
 import PasswordResetRequest from "./pages/authentication/PasswordResetRequest";
 import PasswordResetConfirm from "./pages/authentication/PasswordResetConfirm";
 import RequireAuth from "./components/RequireAuth";
+import TutorialLayout from "./components/TutorialLayout";
 import RequireRole from "./components/RequireRole";
 
 
@@ -98,33 +99,30 @@ const router = createBrowserRouter([
     path: '/reset-password',
     element: <PasswordResetConfirm />,
   },
-  //! Sin header - Impresión de comprobantes: fuera del layout de <App/> (sidebar +
-  //! contenedor de altura fija con overflow-hidden) para que el contenido multi-hoja
-  //! nunca quede recortado al imprimir. Requieren sesión pero no el shell de la app.
+  //! Con sesión (si no hay sesión redirige a /login). TutorialLayout guarda el tutorial en curso para
+  //! la app y para las vistas de impresión, así no se pierde al pasar de una a otra.
   {
-    path: '/bill/detail/:id',
     element: (
       <RequireAuth>
-        <BillPrintView />
+        <TutorialLayout />
       </RequireAuth>
     ),
+    children: [
+  //! Sin header - Impresión de comprobantes: fuera del layout de <App/> (sidebar +
+  //! contenedor de altura fija con overflow-hidden) para que el contenido multi-hoja
+  //! nunca quede recortado al imprimir.
+  {
+    path: '/bill/detail/:id',
+    element: <BillPrintView />,
   },
   {
     path: '/bill/invoice/:id',
-    element: (
-      <RequireAuth>
-        <InvoicePrintView />
-      </RequireAuth>
-    ),
+    element: <InvoicePrintView />,
   },
-  //! Con header (requiere sesión; si no hay sesión redirige a /login)
+  //! Con header
   {
     path: '/',
-    element: (
-      <RequireAuth>
-        <App />
-      </RequireAuth>
-    ),
+    element: <App />,
     children: [
       {
         path: '/',
@@ -438,7 +436,9 @@ const router = createBrowserRouter([
         element: <TutorialList />,
       },
     ],
-  }
+  },
+    ],
+  },
 ]);
 
 // Renderizar el RouterProvider con las rutas definidas

@@ -50,6 +50,8 @@ import RoundedCheckbox from '../RoundedCheckbox';
  *                         marcar que esa acción está pendiente; attentionReason se suma al tooltip.
  *                         attentionTone: 'attention' (ámbar, default) | 'success' (verde), el color del
  *                         estado al que lleva la acción (ej. Cobrar → Cobrado).
+ *                         dataTour: data-tour del botón, para que un tutorial lo resalte en la fila
+ *                         (como grid-detail). Grisado no lleva data-tour, igual que Editar y Eliminar.
  *   getRowClassName   — (params) => string — para resaltar filas (ej. devolver 'row-highlighted'
  *                         cuando la fila tiene cambios sin guardar)
  */
@@ -287,7 +289,7 @@ export default function DataGridDemo({
   const renderExtraAction = (action) => (params, buttonSx = actionButtonSx) => {
     const {
       label, icon: ActionIcon, onClick, isEnabled, disabledReason = `No se puede ${label.toLowerCase()}`, danger,
-      needsAttention, attentionReason, attentionTone,
+      needsAttention, attentionReason, attentionTone, dataTour,
     } = action;
     if (isEnabled && !isEnabled(params.row)) return renderDisabledButton(ActionIcon, disabledReason, params.row, buttonSx);
     const hover = danger ? { color: '#ef4444', background: 'rgba(239,68,68,0.06)' } : { color: '#4a7bc4', background: 'rgba(93,137,200,0.08)' };
@@ -298,6 +300,8 @@ export default function DataGridDemo({
         <button
           type="button"
           aria-label={title}
+          data-tour={dataTour}
+          data-tour-row={dataTour ? params.row.id : undefined}
           className={attention ? `action-attention${attentionTone === 'success' ? ' action-attention-success' : ''}` : undefined}
           style={buttonSx}
           onMouseEnter={e => { e.currentTarget.style.color = hover.color; e.currentTarget.style.background = hover.background; }}
