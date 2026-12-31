@@ -29,8 +29,8 @@ const formatDateAR = (isoDate) => {
   return `${d}/${m}/${y}`;
 };
 
-// Renglones por hoja: es lo máximo que entra en un A4 impreso (con 21 el remito pasa a otra hoja).
-const ITEMS_PER_PAGE = 20;
+// Renglones por hoja: con 28 entra la firma en un A4 impreso (ver el margen del pie en print-remito.css).
+const ITEMS_PER_PAGE = 28;
 // Cada remito se imprime una vez por copia, cada una con su leyenda.
 const COPIES = ['ORIGINAL', 'DUPLICADO'];
 
