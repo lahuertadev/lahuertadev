@@ -55,6 +55,8 @@ AUDIT_LIST_LIMIT = 500
 # label: la sección del sistema, como se ve en el listado general.
 # record_label: cómo se nombra un registro en el listado general. Se arma con los campos de la propia
 # versión del historial (sin consultar relaciones), así que también sirve para un registro borrado.
+# record_label_builder: en lugar de record_label, el nombre lo arma el service (ej. 'bill': el tipo y el
+# número del comprobante, que dependen del tipo de factura).
 # cancel_field y cancel_value: si la entidad se anula, el campo de estado y el valor de anulado. Se
 # compara con el texto del valor, así que también sirve para un estado que es FK (cheque.estado).
 # cancel_lookup: el camino para filtrar por ese valor en la base, si no es el mismo campo (una FK).
@@ -94,7 +96,7 @@ AUDITED_ENTITIES = {
     'bill': {
         'model': 'factura.Factura',
         'label': 'Facturas',
-        'record_label': 'Factura N.º {id} del {fecha:%d/%m/%Y}',
+        'record_label_builder': 'bill',
     },
     'buy': {
         'model': 'compra.Compra',

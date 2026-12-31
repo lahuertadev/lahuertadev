@@ -53,25 +53,29 @@ No incluye (pendiente de otra etapa):
 - El cambio de rol no puede aplicarse sobre un usuario que ya es `superuser`.
 
 ## Pantallas involucradas
-- **Gestión de Usuarios** (`/user`, solo Socio): listado con columnas Nombre, Email, Rol, Estado y Fecha de alta.
+- **Gestión de Usuarios** (`/user`, solo Socio): listado con columnas Nombre, Email, Rol, Estado, Fecha de alta y Última conexión.
+  - Última conexión (DEV-140) muestra cuánto pasó desde el último inicio de sesión del usuario: "hace un momento" (menos de un minuto), "hace X minutos", "hace X horas" o "hace X días". Al pasar el mouse (o manteniendo apretado en mobile) se ve la fecha y hora exacta. Si el usuario nunca inició sesión, dice "Nunca". En mobile la columna se ve con el encabezado "Conexión".
+  - Se toma del último login, no de la última actividad: un usuario que deja la sesión abierta varios días figura con la fecha en que inició sesión.
   - La columna Rol y la columna Estado son selects inline (pill + flecha) en vez de un formulario aparte: Rol ofrece Administrador/Empleado, Estado ofrece Activo/Inactivo.
   - Un usuario pendiente de aprobación se ve con la fila resaltada (fondo y borde naranja) y su Estado en pill naranja "Pendiente" — no es una opción elegible del select, solo el rótulo inicial hasta que un Socio decida.
   - Un Socio no puede cambiarse el rol ni el estado a sí mismo, ni a otro Socio, desde esta pantalla (se muestran como texto fijo, sin select).
   - Cada fila tiene un botón "Ver detalle" (lupa) que lleva al detalle del usuario; en mobile, tocar la fila hace lo mismo.
-- **Detalle de Usuario** (`/user/detail/:id`, solo Socio): pantalla de solo lectura con los datos de cuenta (email, nombre de usuario, rol, fecha de alta) y de perfil (nombre, apellido, fecha de nacimiento, domicilio, teléfono, foto) de un usuario puntual. No permite editar ni gestionar el usuario desde ahí.
+  - En mobile la grilla muestra Nombre, Estado y Conexión: el Estado se cambia ahí mismo (tocar el select no abre el detalle) y el Rol se cambia desde el detalle.
+- **Detalle de Usuario** (`/user/detail/:id`, solo Socio): datos de cuenta (email, nombre de usuario, rol, estado, fecha de alta, última conexión) y de perfil (nombre, apellido, fecha de nacimiento, domicilio, teléfono, foto) de un usuario puntual. En desktop es de solo lectura (el rol y el estado se cambian en la grilla). En mobile, como la grilla no tiene la columna Rol, el Rol y el Estado se cambian desde acá, con los mismos selects y las mismas reglas que la grilla (el propio Socio y otro Socio se ven fijos). Los datos de perfil no se editan desde ahí.
 
 ## Endpoints involucrados
 - `POST /api/auth/register/` — Registro público, rol forzado a `employee`, usuario creado inactivo.
 - `POST /api/auth/google-login/` — Login con Google: recibe `{"credential": "<id_token>"}`, busca/crea el usuario por email y loguea si ya está activo.
 - `POST /api/auth/verify-email/` — Verifica el código de email; si es la primera verificación exitosa, dispara el email de notificación a los Socios.
 - `GET /api/auth/users/` — Listado de usuarios (solo Socio).
-- `GET /api/auth/users/<id>/` — Detalle completo (cuenta + perfil) de un usuario puntual (solo Socio).
+- `GET /api/auth/users/<id>/` — Detalle completo (cuenta + perfil, con `is_active`, `approved_at` y `last_login`) de un usuario puntual (solo Socio).
 - `PATCH /api/auth/users/<id>/status/` — Habilita o deshabilita un usuario de forma explícita, según `{"is_active": true|false}` (solo Socio).
 - `PATCH /api/auth/users/<id>/role/` — Cambia el rol de un usuario entre `administrator` y `employee` (solo Socio).
 
 - Requiere `GOOGLE_CLIENT_ID` configurado en el backend (Client ID de OAuth de Google Cloud Console) y `REACT_APP_GOOGLE_CLIENT_ID` en el frontend; sin esa configuración el botón de Google no puede completar el login.
 
 ## Consideraciones
+- Las fechas con hora (alta, aprobación, último login, vencimiento del código de verificación, sesiones) se guardan en la base en hora argentina (DEV-140), igual que el resto del sistema: al consultar las tablas, la hora coincide con la hora real.
 - Este cambio cierra un hueco de seguridad existente: antes de esta funcionalidad, la API no exigía sesión iniciada en ningún módulo de negocio (clientes, facturas, compras, etc.), porque Django REST Framework no tenía configurado ningún permiso por defecto.
 - Los emails de esta funcionalidad (bienvenida con código de verificación, recuperación de contraseña, notificación de usuario pendiente) comparten un mismo layout base (`autenticacion/templates/emails/base_email.html`), con la paleta de colores del sitio. Cualquier cambio de estilo ahí impacta a los tres.
 - Cuando se defina qué puede hacer el rol Employee, va a ser necesario revisar módulo por módulo qué acceso le corresponde — hoy esa diferenciación no existe porque Employee no está en uso.

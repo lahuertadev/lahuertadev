@@ -2,39 +2,42 @@ import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import Avatar from '@mui/material/Avatar';
+import useMediaQuery from '@mui/material/useMediaQuery';
 import { authUsersUrl } from '../../../constants/urls';
-import { ROLE_CONFIG } from '../../../constants/roles';
-import { formatDate } from '../../../utils/date';
+import { HOME } from '../../../constants/breadcrumbs';
+import { formatDate, formatDateTime, formatRelativeTime } from '../../../utils/date';
+import { extractErrorMessage } from '../../../utils/errors';
+import { useAuth } from '../../../context/AuthContext';
+import { useToast } from '../../../context/ToastContext';
 import BadgeIcon from '@mui/icons-material/BadgeOutlined';
 import PersonIcon from '@mui/icons-material/PersonOutline';
-import ArrowBackIcon from '@mui/icons-material/ArrowBack';
-import { BADGE_COLORS } from '../../../constants/badgeColors';
 import DetailSection, { DetailField, detailLabelCls } from '../../../components/DetailSection';
+import PageHeader from '../../../components/PageHeader';
+import BackButton from '../../../components/BackButton';
+import { RoleSelect, StatusSelect } from '../shared/UserSelects';
 
+const LabeledValue = ({ label, children }) => (
+  <div className="flex flex-col gap-1">
+    <span className={detailLabelCls}>{label}</span>
+    <div>{children}</div>
+  </div>
+);
 
-const RoleBadge = ({ role }) => {
-  const config = ROLE_CONFIG[role] || {};
-  return (
-    <div className="flex flex-col gap-1">
-      <span className={detailLabelCls}>Rol</span>
-      <div>
-        <span
-          className="inline-block px-2.5 py-1 rounded-full text-xs font-semibold"
-          style={{ backgroundColor: config.bg || BADGE_COLORS.gray.bg, color: config.color || BADGE_COLORS.gray.color }}
-        >
-          {config.label || role}
-        </span>
-      </div>
-    </div>
-  );
+const lastLoginText = (lastLogin) => {
+  if (!lastLogin) return 'Nunca';
+  return `${formatRelativeTime(lastLogin)} (${formatDateTime(lastLogin)})`;
 };
 
 const UserDetail = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { user: currentUser } = useAuth();
+  const { showToast } = useToast();
+  const isMobile = useMediaQuery('(max-width:600px)');
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     const fetchUser = async () => {
@@ -52,6 +55,22 @@ const UserDetail = () => {
     if (id) fetchUser();
   }, [id]);
 
+  // Los mismos PATCH que la grilla. La respuesta trae el rol y el estado actualizados.
+  const updateUser = async (path, body, fallbackError) => {
+    setBusy(true);
+    try {
+      const response = await axios.patch(`${authUsersUrl}${id}/${path}/`, body);
+      const { role, is_active: isActive, approved_at: approvedAt } = response.data;
+      setUser((prev) => ({ ...prev, role, is_active: isActive, approved_at: approvedAt }));
+    } catch (err) {
+      showToast(extractErrorMessage(err, fallbackError), { variant: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const goBack = () => navigate('/user');
+
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
@@ -64,36 +83,48 @@ const UserDetail = () => {
     return (
       <div className="w-full max-w-5xl mx-auto space-y-8 pb-12">
         <p className="text-sm text-red-500">Error al cargar el usuario.</p>
-        <button
-          onClick={() => navigate('/user')}
-          className="flex items-center gap-2 text-sm text-on-surface-muted hover:text-accent transition-colors"
-        >
-          <ArrowBackIcon sx={{ fontSize: 16 }} /> Volver al listado
-        </button>
+        <BackButton onClick={goBack} label="Volver al listado" />
       </div>
     );
   }
 
   const displayName = `${user.first_name || ''} ${user.last_name || ''}`.trim() || user.username;
+  // En desktop el rol y el estado se cambian en la grilla; en mobile la grilla no muestra el rol, así que
+  // se cambian acá. El propio Socio y otro Socio no se pueden cambiar (igual que en la grilla).
+  const isLockedUser = user.id === currentUser?.id || user.role === 'superuser';
+  const canManage = isMobile && !isLockedUser;
 
   return (
     <div className="w-full max-w-5xl mx-auto space-y-8 pb-12">
 
-      {/* Breadcrumbs */}
-      <nav className="flex items-center flex-wrap gap-2 text-sm font-medium text-on-surface-muted">
-        <span className="whitespace-nowrap hover:text-accent cursor-pointer transition-colors" onClick={() => navigate('/')}>Inicio</span>
-        <span className="text-xs">›</span>
-        <span className="whitespace-nowrap hover:text-accent cursor-pointer transition-colors" onClick={() => navigate('/user')}>Usuarios</span>
-        <span className="text-xs">›</span>
-        <span className="text-on-surface font-semibold">{displayName}</span>
-      </nav>
+      <PageHeader
+        breadcrumbs={[HOME, { label: 'Usuarios', path: '/user' }, { label: displayName }]}
+        onBack={goBack}
+      />
 
       {/* 1. Datos de la cuenta */}
       <DetailSection icon={<BadgeIcon sx={{ fontSize: 20 }} />} title="Datos de la Cuenta" cols={2}>
         <DetailField label="Email" value={user.email} />
         <DetailField label="Nombre de usuario" value={user.username} />
-        <RoleBadge role={user.role} />
+        <LabeledValue label="Rol">
+          <RoleSelect
+            role={user.role}
+            busy={busy}
+            readOnly={!canManage}
+            onChange={(role) => updateUser('role', { role }, 'Error al cambiar el rol del usuario.')}
+          />
+        </LabeledValue>
+        <LabeledValue label="Estado">
+          <StatusSelect
+            isActive={user.is_active}
+            isPending={!user.is_active && !user.approved_at}
+            busy={busy}
+            readOnly={!canManage}
+            onChange={(isActive) => updateUser('status', { is_active: isActive }, 'Error al cambiar el estado del usuario.')}
+          />
+        </LabeledValue>
         <DetailField label="Miembro desde" value={user.date_joined ? formatDate(user.date_joined) : ''} />
+        <DetailField label="Última conexión" value={lastLoginText(user.last_login)} />
       </DetailSection>
 
       {/* 2. Datos personales */}
@@ -112,15 +143,9 @@ const UserDetail = () => {
         </div>
       </DetailSection>
 
-      {/* Action Bar */}
-      <div className="pt-6 border-t border-border-subtle flex items-center justify-end">
-        <button
-          type="button"
-          onClick={() => navigate('/user')}
-          className="px-5 py-2.5 rounded-lg border border-accent text-sm font-semibold text-accent hover:bg-accent/10 transition-colors flex items-center gap-2"
-        >
-          <ArrowBackIcon sx={{ fontSize: 16 }} /> Volver
-        </button>
+      {/* En mobile Volver va abajo, a lo ancho (en desktop está arriba, en el PageHeader). */}
+      <div className="sm:hidden pt-6 border-t border-border-subtle">
+        <BackButton onClick={goBack} className="w-full px-6 py-2.5 text-sm" />
       </div>
 
     </div>

@@ -1,3 +1,5 @@
+import logging
+
 from rest_framework import status
 from rest_framework.views import APIView
 from rest_framework.response import Response
@@ -17,6 +19,7 @@ from .serializers import (
     UpdateUserRoleSerializer,
     UpdateUserStatusSerializer,
     ProfileSerializer,
+    UserDetailSerializer,
     ProfileUpdateSerializer,
     AvatarUploadSerializer
 )
@@ -25,6 +28,8 @@ from .repositories import UserRepository
 from .permissions import IsSuperuser
 from .models import Usuario
 from .exceptions import UserNotFoundException
+
+logger = logging.getLogger(__name__)
 from .utils import (
     send_password_reset_email,
     send_welcome_email_with_verification_code,
@@ -623,13 +628,13 @@ class UserDetailView(APIView):
                 raise UserNotFoundException('Usuario no encontrado.')
 
             return Response(
-                ProfileSerializer(user, context={'request': request}).data,
+                UserDetailSerializer(user, context={'request': request}).data,
                 status=status.HTTP_200_OK
             )
         except UserNotFoundException as e:
             return Response({'detail': str(e)}, status=status.HTTP_404_NOT_FOUND)
-        except Exception as e:
-            print(f"Error al obtener el usuario: {e}")
+        except Exception:
+            logger.exception("Error al obtener el usuario pk=%s", pk)
             return Response(
                 {'detail': 'Error al obtener el usuario.'},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR

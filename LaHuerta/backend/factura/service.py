@@ -8,6 +8,7 @@ from .exceptions import (
     BillNotFoundException,
     BillHasPaymentsException,
     BillAlreadyEmittedException,
+    BillTypeChangeNotAllowedException,
     PriceNotFoundError,
     DebitNoteValidationError,
     CreditNoteValidationError,
@@ -155,8 +156,10 @@ class BillService:
         if 'fecha' in data:
             bill.fecha = data['fecha']
 
-        if 'tipo_factura' in data:
-            bill.tipo_factura = data['tipo_factura']
+        if 'tipo_factura' in data and data['tipo_factura'].id != bill.tipo_factura.id:
+            raise BillTypeChangeNotAllowedException(
+                'El tipo de comprobante no se puede cambiar al editar.'
+            )
 
         products = data.get('items', None)
 

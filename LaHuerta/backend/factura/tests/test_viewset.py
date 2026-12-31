@@ -14,6 +14,7 @@ from factura.exceptions import (
     BillNotFoundException, BillHasPaymentsException,
     BillAlreadyEmittedException, PriceNotFoundError, DebitNoteValidationError,
     DeliveryNoteInvoiceValidationError, DeliveryNoteAlreadyInvoicedException,
+    BillTypeChangeNotAllowedException,
 )
 from arca.exceptions import WSAAAuthenticationError, WSFEEmissionError
 from core.tests.factories import make_bill_type, make_client, make_price_list, make_product, make_sale_type, make_vat_condition
@@ -373,3 +374,18 @@ def test_destroy_remito_facturado_returns_409(factory, viewset, mock_service):
     response = viewset.destroy(Request(request, parsers=[JSONParser()]), pk=1)
     assert response.status_code == 409
     assert "facturado" in response.data["detail"]
+
+
+def test_update_cambio_de_tipo_returns_400(factory, viewset, mock_service):
+    mock_service.update_bill.side_effect = BillTypeChangeNotAllowedException("El tipo de comprobante no se puede cambiar al editar.")
+    request = factory.put("/bill/1/", {"fecha": str(date.today())}, format="json")
+    response = viewset.update(Request(request, parsers=[JSONParser()]), pk=1)
+    assert response.status_code == 400
+    assert response.data["detail"] == "El tipo de comprobante no se puede cambiar al editar."
+
+
+def test_partial_update_cambio_de_tipo_returns_400(factory, viewset, mock_service):
+    mock_service.update_bill.side_effect = BillTypeChangeNotAllowedException("El tipo de comprobante no se puede cambiar al editar.")
+    request = factory.patch("/bill/1/", {"fecha": str(date.today())}, format="json")
+    response = viewset.partial_update(Request(request, parsers=[JSONParser()]), pk=1)
+    assert response.status_code == 400
